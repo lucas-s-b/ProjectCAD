@@ -2,7 +2,7 @@
 
 All notable changes to ProjectCAD. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.4.0] - 2026-11-28
 
 ### Changed
 - Game-engine layout, modelled on Roblox Studio: a ribbon of tabs (Home, Sketch, Annotate, Architecture, Modify, Model, Assembly) with icon buttons in captioned groups replaces the tool column, and the current tool's settings sit in the ribbon; an Explorer tree on the left (sketches, entities, features, components, layers, parameters, with search) replaces the Objects list; the right panel has a title bar; an Output panel at the bottom logs every status message; a tab strip over the view holds the document tab and the 2D and 3D tabs; quick Undo, Redo and Save buttons sit left of the ribbon tabs
@@ -122,6 +122,7 @@ All notable changes to ProjectCAD. The format follows [Keep a Changelog](https:/
 - A first part of Phase 3: parameters with units and expressions, B-Rep kernel, extrude and revolve with booleans, feature history, sketches on planes and faces, fillet, chamfer, sweep, loft, shell, patterns, mirror, and STL and OBJ export
 - MIT license, CI and release workflows
 
+[0.4.0]: https://github.com/lucas-s-b/ProjectCAD/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/lucas-s-b/ProjectCAD/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/lucas-s-b/ProjectCAD/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/lucas-s-b/ProjectCAD/compare/v0.1.0...v0.2.0
