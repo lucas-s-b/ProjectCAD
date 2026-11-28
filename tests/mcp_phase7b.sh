@@ -53,7 +53,7 @@ target/debug/cad-bench.exe assembly "$ASM" 100 || { echo "cannot write $ASM"; ex
   call 26 open_project "{\"path\":\"$ASM\"}"
   cw 27 3D
   call 28 state '{}'
-  call 29 click '{"x":575,"y":400}'
+  call 29 click '{"x":790,"y":510}'
   call 30 state '{}'
 } | target/debug/cad-app.exe --mcp --background > "$OUT" 2> target/mcp_phase7b.err
 

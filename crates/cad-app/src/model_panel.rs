@@ -6,11 +6,13 @@ use cad_geometry::DVec3;
 use eframe::egui::{self, Color32, RichText, TextEdit};
 
 pub fn show(app: &mut CadApp, ui: &mut egui::Ui) {
-    ui.heading(crate::i18n::tr("Parameters"));
-    params(app, ui);
+    if w::section(ui, "Parameters") {
+        params(app, ui);
+    }
     ui.separator();
-    ui.heading(crate::i18n::tr("Features"));
-    model_features::show(app, ui);
+    if w::section(ui, "Features") {
+        model_features::show(app, ui);
+    }
     ui.separator();
     body(app, ui);
     crate::mass_panel::bodies(app, ui);
@@ -23,7 +25,7 @@ pub fn show(app: &mut CadApp, ui: &mut egui::Ui) {
     crate::model_levels::show(app, ui);
 }
 
-fn value_text(app: &CadApp, v: Value) -> String {
+pub(crate) fn value_text(app: &CadApp, v: Value) -> String {
     let s = app.doc.settings();
     let p = s.precision as usize;
     match (v.dim.length, v.dim.angle) {
@@ -113,7 +115,9 @@ fn body(app: &CadApp, ui: &mut egui::Ui) {
         }
         return;
     };
-    ui.heading(crate::i18n::tr("Body"));
+    if !w::section(ui, "Body") {
+        return;
+    }
     let c = t.centroid;
     ui.label(format!("Volume \u{2248} {:.3} mm\u{b3}", t.volume));
     ui.label(format!("Area \u{2248} {:.3} mm\u{b2}", t.area));

@@ -42,7 +42,9 @@ fn summary(run: &StudyRun) -> String {
 
 pub fn show(app: &mut CadApp, ui: &mut egui::Ui) {
     ui.separator();
-    ui.heading(crate::i18n::tr("Motion study"));
+    if !w::section(ui, "Motion study") {
+        return;
+    }
     let joints: Vec<(JointId, String)> =
         app.doc.joints().filter(|j| j.kind != JointKind::Fixed && !j.closes_loop).map(|j| (j.id, format!("Drive: Joint {}", j.id))).collect();
     let Some(first) = joints.first().map(|(id, _)| *id) else {

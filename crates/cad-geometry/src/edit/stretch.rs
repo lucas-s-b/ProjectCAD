@@ -18,9 +18,10 @@ pub fn stretch(shape: &Shape, inside: impl Fn(DVec2) -> bool, d: DVec2) -> Optio
         Shape::Polyline { points: p, closed } => points(p).map(|points| Shape::Polyline { points, closed: *closed }),
         Shape::Spline { points: p, closed } => points(p).map(|points| Shape::Spline { points, closed: *closed }),
         Shape::Leader { points: p, text, text_height } => points(p).map(|points| Shape::Leader { points, text: text.clone(), text_height: *text_height }),
-        Shape::Hatch { boundary, angle, spacing, pattern } => {
-            points(boundary).map(|boundary| Shape::Hatch { boundary, angle: *angle, spacing: *spacing, pattern: *pattern })
-        }
+        Shape::Hatch { boundary, angle, spacing, pattern, holes } => points(boundary).map(|boundary| {
+            let holes = holes.iter().map(|h| h.iter().map(|p| mv(*p)).collect()).collect();
+            Shape::Hatch { boundary, angle: *angle, spacing: *spacing, pattern: *pattern, holes }
+        }),
         Shape::Dimension { a, b, offset, text_height } => {
             (inside(*a) || inside(*b)).then(|| Shape::Dimension { a: mv(*a), b: mv(*b), offset: *offset, text_height: *text_height })
         }
@@ -44,7 +45,7 @@ pub fn stretch(shape: &Shape, inside: impl Fn(DVec2) -> bool, d: DVec2) -> Optio
         | Shape::Ellipse { center, .. }
         | Shape::RadialDim { center, .. }
         | Shape::AngularDim { center, .. } => inside(*center).then(whole).flatten(),
-        Shape::Text { pos, .. } => inside(*pos).then(whole).flatten(),
+        Shape::Text { pos, .. } | Shape::Table { pos, .. } | Shape::Insert { pos, .. } => inside(*pos).then(whole).flatten(),
         Shape::Room(r) => inside(r.seed).then(whole).flatten(),
         Shape::XLine { point, .. } => inside(*point).then(whole).flatten(),
         // shortcut: solids, openings, slabs and stairs are left alone; stretch them when users ask

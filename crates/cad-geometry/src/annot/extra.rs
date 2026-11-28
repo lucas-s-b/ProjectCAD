@@ -17,21 +17,29 @@ pub(super) struct Parts {
 
 /// Parallel lines at `angle` (radians) every `spacing`, aligned to the origin, clipped to the polygon (even-odd).
 pub fn hatch_lines(boundary: &[DVec2], angle: f64, spacing: f64) -> Vec<[DVec2; 2]> {
-    let n = boundary.len();
-    if n < 3 || spacing.is_nan() || spacing <= 0.0 {
+    rings_lines(&[boundary], angle, spacing)
+}
+
+/// `hatch_lines` clipped to several closed rings at once, even-odd: rings inside the first are islands.
+pub fn rings_lines(rings: &[&[DVec2]], angle: f64, spacing: f64) -> Vec<[DVec2; 2]> {
+    if rings.first().is_none_or(|b| b.len() < 3) || spacing.is_nan() || spacing <= 0.0 {
         return Vec::new();
     }
     let (fwd, back) = (DVec2::from_angle(angle), DVec2::from_angle(-angle));
-    let pts: Vec<DVec2> = boundary.iter().map(|p| back.rotate(*p)).collect();
-    let lo = pts.iter().fold(f64::INFINITY, |m, p| m.min(p.y));
-    let hi = pts.iter().fold(f64::NEG_INFINITY, |m, p| m.max(p.y));
+    let rings: Vec<Vec<DVec2>> = rings.iter().map(|r| r.iter().map(|p| back.rotate(*p)).collect()).collect();
+    let lo = rings[0].iter().fold(f64::INFINITY, |m, p| m.min(p.y));
+    let hi = rings[0].iter().fold(f64::NEG_INFINITY, |m, p| m.max(p.y));
     let mut out = Vec::new();
     for k in (lo / spacing).ceil() as i64..=(hi / spacing).floor() as i64 {
         let y = k as f64 * spacing;
-        let mut xs: Vec<f64> = (0..n)
-            .filter_map(|i| {
-                let (p, q) = (pts[i], pts[(i + 1) % n]);
-                ((p.y <= y) != (q.y <= y)).then(|| p.x + (y - p.y) / (q.y - p.y) * (q.x - p.x))
+        let mut xs: Vec<f64> = rings
+            .iter()
+            .flat_map(|pts| {
+                let n = pts.len();
+                (0..n).filter_map(move |i| {
+                    let (p, q) = (pts[i], pts[(i + 1) % n]);
+                    ((p.y <= y) != (q.y <= y)).then(|| p.x + (y - p.y) / (q.y - p.y) * (q.x - p.x))
+                })
             })
             .collect();
         xs.sort_by(f64::total_cmp);
@@ -40,6 +48,20 @@ pub fn hatch_lines(boundary: &[DVec2], angle: f64, spacing: f64) -> Vec<[DVec2; 
         }
     }
     out
+}
+
+/// Triangles of the first ring minus the others (islands), by ear clipping with holes.
+fn triangulate_rings(rings: &[&[DVec2]]) -> Vec<[DVec2; 3]> {
+    let pts: Vec<DVec2> = rings.iter().flat_map(|r| r.iter().copied()).collect();
+    let mut holes = Vec::new();
+    let mut at = 0;
+    for r in &rings[..rings.len() - 1] {
+        at += r.len();
+        holes.push(at);
+    }
+    let data: Vec<f64> = pts.iter().flat_map(|p| [p.x, p.y]).collect();
+    let idx = earcutr::earcut(&data, &holes, 2).unwrap_or_default();
+    idx.as_chunks::<3>().0.iter().map(|t| [pts[t[0]], pts[t[1]], pts[t[2]]]).collect()
 }
 
 /// Even-odd point-in-polygon test.
@@ -65,18 +87,19 @@ fn label(text: LabelText, anchor: DVec2, align: Align, angle: f64, height: f64) 
 pub(super) fn parts(shape: &Shape) -> Option<Parts> {
     let mut p = Parts { strokes: Vec::new(), fills: Vec::new(), labels: Vec::new() };
     match shape {
-        Shape::Hatch { boundary, angle, spacing, pattern } => {
-            p.strokes.push(boundary.iter().chain(boundary.first()).copied().collect());
+        Shape::Hatch { boundary, angle, spacing, pattern, holes } => {
+            let rings: Vec<&[DVec2]> = std::iter::once(boundary.as_slice()).chain(holes.iter().map(Vec::as_slice)).collect();
+            p.strokes.extend(rings.iter().map(|r| r.iter().chain(r.first()).copied().collect::<Vec<_>>()));
             let turns = match pattern {
                 HatchPattern::Lines => vec![*angle],
                 HatchPattern::Cross => vec![*angle, angle + FRAC_PI_2],
-                HatchPattern::Solid => {
-                    p.fills = triangulate(boundary);
+                HatchPattern::Solid | HatchPattern::Gradient => {
+                    p.fills = if holes.is_empty() { triangulate(boundary) } else { triangulate_rings(&rings) };
                     Vec::new()
                 }
             };
             for a in turns {
-                p.strokes.extend(hatch_lines(boundary, a, *spacing).iter().map(|l| l.to_vec()));
+                p.strokes.extend(rings_lines(&rings, a, *spacing).iter().map(|l| l.to_vec()));
             }
         }
         Shape::Leader { points, text, text_height } => {
@@ -112,6 +135,17 @@ pub(super) fn parts(shape: &Shape) -> Option<Parts> {
             let mid = start + sweep / 2.0;
             let anchor = *center + DVec2::from_angle(mid) * (radius + 0.9 * h);
             p.labels.push(label(LabelText::Angle(*sweep), anchor, Align::Center, half_turn(mid - FRAC_PI_2), h));
+        }
+        Shape::Donut { center, inner, outer } => {
+            let at = |r: f64, k: usize| *center + DVec2::from_angle(TAU * k as f64 / ARC_SEGMENTS) * r;
+            for k in 0..ARC_SEGMENTS as usize {
+                if *inner > 0.0 {
+                    p.fills.push([at(*inner, k), at(*outer, k), at(*outer, k + 1)]);
+                    p.fills.push([at(*inner, k), at(*outer, k + 1), at(*inner, k + 1)]);
+                } else {
+                    p.fills.push([*center, at(*outer, k), at(*outer, k + 1)]);
+                }
+            }
         }
         _ => return None,
     }

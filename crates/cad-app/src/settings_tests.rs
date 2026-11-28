@@ -4,7 +4,7 @@ fn sample() -> Settings {
     Settings {
         theme: Theme::Light,
         accent: [200, 100, 20],
-        layout: Layout { docks: [Dock::Right, Dock::Left, Dock::Bottom], shown: [true, false, true], sizes: [300.0, 250.0, 180.0] },
+        layout: Layout { docks: [Dock::Right, Dock::Left, Dock::Bottom], shown: [true, false, true], sizes: [300.0, 250.0, 180.0], ..Default::default() },
         ui: Interface { scale: 1.25, animations: false, ..Interface::default() },
         general: General { autosave_min: 0, nudge_mm: 0.5, ..General::default() },
         controls: {

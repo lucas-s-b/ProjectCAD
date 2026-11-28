@@ -123,7 +123,21 @@ pub fn outline_paths(shape: &Shape) -> Vec<Vec<DVec3>> {
         Shape::Wall(w) => out.push(ring(&w.corners().map(|p| p.extend(0.0)))),
         Shape::Opening(o) => out.push(ring(&o.corners().map(|p| p.extend(0.0)))),
         Shape::Slab(s) => out.push(ring(&s.outline.iter().map(|p| p.extend(0.0)).collect::<Vec<_>>())),
-        Shape::Room(_) => {}
+        // A point is drawn as a screen-size dot by the views, not as world geometry.
+        Shape::Room(_) | Shape::Point { .. } => {}
+        Shape::Insert { shapes, .. } => out.extend(shapes.iter().flat_map(outline_paths)),
+        Shape::Table { pos, rows, cols, row_height, col_width, .. } => {
+            let (xs, ys) = Shape::table_lines(*pos, *rows, *cols, *row_height, *col_width);
+            let (x0, x1, y0, y1) = (xs[0], xs[xs.len() - 1], ys[0], ys[ys.len() - 1]);
+            out.extend(ys.iter().map(|y| vec![DVec3::new(x0, *y, 0.0), DVec3::new(x1, *y, 0.0)]));
+            out.extend(xs.iter().map(|x| vec![DVec3::new(*x, y0, 0.0), DVec3::new(*x, y1, 0.0)]));
+        }
+        Shape::Donut { center, inner, outer } => {
+            out.push(ring(&circle_pts(center.extend(0.0), *outer)));
+            if *inner > 0.0 {
+                out.push(ring(&circle_pts(center.extend(0.0), *inner)));
+            }
+        }
         Shape::Roof(r) => out.extend(r.pieces().iter().map(|p| ring(&p.outline.iter().map(|q| q.extend(0.0)).collect::<Vec<_>>()))),
         Shape::Stair(s) => out.extend(s.symbol().into_iter().map(|[p, q]| vec![p.extend(0.0), q.extend(0.0)])),
         Shape::Rect { min, max } => {

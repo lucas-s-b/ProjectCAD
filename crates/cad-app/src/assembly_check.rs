@@ -8,7 +8,9 @@ use eframe::egui::{self, Color32, RichText, TextEdit};
 
 pub fn show(app: &mut CadApp, ui: &mut egui::Ui) {
     ui.separator();
-    ui.heading(crate::i18n::tr("Interference"));
+    if !w::section(ui, "Interference") {
+        return;
+    }
     // The check reads the last rebuild, so it waits until that matches the document.
     let (current, mut run) = (app.model_current(), false);
     ui.horizontal_wrapped(|ui| {

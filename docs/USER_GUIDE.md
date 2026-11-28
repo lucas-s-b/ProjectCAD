@@ -25,7 +25,7 @@ Use this section to start the program.
 
 1. From a release: download the archive for your system from the project's GitHub Releases page, unzip it and run `cad-app` (`cad-app.exe` on Windows). The [README](../README.md) lists the archive names.
 2. From source: install Rust with rustup, then run `cargo run --release -p cad-app` in the repository.
-3. Projects are saved as `.cadproj` files (JSON, project file format 28). Files from older versions open.
+3. Projects are saved as `.cadproj` files (JSON, project file format 30). Files from older versions open.
 4. The app keeps its own settings (theme, accent colour, panel layout, plugins) in a settings file, never in a project. The file is `%APPDATA%\ProjectCAD\settings.json` on Windows, `$XDG_CONFIG_HOME/projectcad/settings.json` or `~/.config/projectcad/settings.json` elsewhere. Set the environment variable `CAD_SETTINGS` to a file path to use another file.
 
 Limits: the release binaries are not signed, and Linux needs a GPU driver with Vulkan or OpenGL.
@@ -36,13 +36,18 @@ More: [README](../README.md) (install notes), [PLUGINS.md](PLUGINS.md) (settings
 
 Use this section to find your way around.
 
-1. The menu row has **File**, **Edit**, **View** and **Plugins**. At its right are three tabs, **Sketch**, **Model** and **Assembly**, which choose the panel shown at the side.
-2. The tool column on the left starts with **2D** and **3D**, which switch the main view. Below are the draw tools, the edit tools, the solid buttons (**Box**, **Cylinder**, **Sphere**) and the snap switches **Object snap (F3)** and **Grid snap (F9)**.
+The layout follows game-engine editors such as Roblox Studio: a ribbon at the top, the Explorer on the left, the view in the middle with its tabs, the Properties panel on the right and the Output at the bottom.
+
+1. The menu row has **File**, **Edit**, **View**, **Help** and **Plugins**, and **Settings** at its right. Under it, quick **Undo**, **Redo** and **Save** buttons sit left of the ribbon tabs: **Home**, **Sketch**, **Annotate**, **Architecture**, **Modify**, **Model** and **Assembly**. **Sketch**, **Model** and **Assembly** also choose the panel shown at the side.
+2. The ribbon shows the current tab's tools as icon buttons in captioned groups. **Home** has **Transform** (Select, Move, Copy, Rotate..., Scale..., Mirror..., Stretch), **Edit** (Undo, Redo, Duplicate, Delete), **Insert** (**Box**, **Cylinder**, **Sphere**), **Snap** (**Object snap (F3)**, **Grid snap (F9)**), **View** (Fit, Focus, Iso, Top, Front, Right, Ortho) and **Panels** (Explorer, Properties, Output). **Sketch** has the draw tools, **Annotate** the text and dimension tools, **Architecture** walls, doors, windows, rooms and stairs, **Modify** the edit and transform tools plus **Clean up** (**Explode**, **Overkill**), **Inquiry** (**Measure**) and **Layers** (**Isolate layers**, **Restore layers**). **Model** and **Assembly** show the view buttons. The settings of the current tool (text height, wall thickness, fillet radius and so on) appear in the ribbon under **Tool options**.
 3. The main area is the 2D view (the active sketch) or the 3D view (all bodies, components and levels). **Fit** in the **View** menu, or the F key, fits the view to the model.
-4. The **Sketch** panel holds the object list, layers, properties and constraints. The **Model** panel holds parameters, features, bodies, analysis and sketches. The **Assembly** panel holds components, joints, motion, explode steps, interference and the bill of materials.
-5. To move a panel, open **View** and click **Left**, **Right** or **Bottom** in the row named after the panel (for example `Model: Left`). The checkboxes `Left panel`, `Right panel` and `Bottom panel` show or hide a slot. Drag the edge of a slot to resize it. **Reset layout** restores the default: all three panels on the right.
-6. The status bar at the bottom has the coordinate field, the cursor position, the entity count, the selection count and the project name. Messages from the last action appear there.
-7. Long analysis jobs run in the background. The status bar then shows `Running <job>: <seconds> s` and a **Cancel job** button.
+4. The **Explorer** on the left is a tree of the project: its sketches (the active one lists its entities; click one to select it, click another sketch to make it active), features, components, layers and parameters. Type in **Search** to filter it. The **Properties** panel (the Sketch panel) holds the units, layers, properties and constraints. The **Model** panel holds parameters, features, bodies, analysis and sketches; its features are grouped as **Extrude and revolve**, **Fillet and chamfer**, **Patterns and mirror**, **Sweep and loft**, **Shell and draft**, **Mechanical parts** and **Feature list**. The **Assembly** panel holds components, joints, motion, explode steps, interference and the bill of materials.
+5. Every group and panel section opens and folds with a click on its heading (the arrow shows which). All start open; a folded section stays folded when its panel moves to another dock, until the app closes.
+6. To move a panel, open **View** and click **Left**, **Right** or **Bottom** in the row named after the panel (for example `Model: Left`). The checkboxes `Left panel`, `Right panel` and `Bottom panel` show or hide a slot. Drag the edge of a slot to resize it. **Reset layout** restores the default: all three panels on the right.
+7. The **Output** panel above the status bar logs every message with the time since start; type in its filter field to search, or click **Clear output**. **Home > Panels** or **View > Explorer / Output** show and hide the Explorer and Output.
+8. Over the view, a tab names the open project; the **2D** and **3D** tabs at its right switch the main view.
+9. The status bar at the bottom has the coordinate field, the cursor position, the entity count, the selection count and the project name. Messages from the last action appear there.
+8. Long analysis jobs run in the background. The status bar then shows `Running <job>: <seconds> s` and a **Cancel job** button.
 
 Limits: panels dock to fixed slots chosen in the **View** menu. There is no drag-and-drop docking, no floating window and no tab strip.
 
@@ -52,20 +57,27 @@ More: [ROADMAP.md](ROADMAP.md) (batch D).
 
 Use this section to draw and edit flat geometry in a sketch.
 
-1. Click **2D**, then pick a tool: **Line**, **Circle**, **Rect**, **Arc**, **Polyline**, **Ellipse**, **Spline** or **Polygon**. Click the points the tool needs in the view (for a line: start, end). Esc cancels the tool.
+1. Click **2D**, then pick a tool: **Line**, **Circle**, **Rect**, **Arc**, **Polyline**, **Ellipse**, **Spline**, **Polygon**, **Point** or **Donut**. Click the points the tool needs in the view (for a line: start, end). Esc cancels the tool.
 2. To type a point instead of clicking, enter `x,y`, `@dx,dy` or `@d<a` in the coordinate field in the status bar, then press Enter. `@` means relative to the last point; `d<a` is a distance and an angle in degrees.
 3. Snapping: switch **Object snap (F3)** and **Grid snap (F9)** on or off. Object snap finds endpoints, midpoints, centres, intersections, and perpendicular and tangent points. Hold Shift while drawing to snap the direction to 15 degree steps (only when no object snap is hit).
-4. To select, use **Select** and click an entity, or click its name in the **Objects** list. Shift+click adds to or removes from the selection. Left-drag a selected entity to move it (snapped). Press Delete to delete.
-5. **Properties** (Sketch panel) edits the selection: the **Layer**, **Construction** (construction geometry is drawn but not used as a profile), **Group** and **Ungroup**, and the numeric fields of the shape. **Transform** has **Rotate** (angle field), **Scale** (factor field), **Mirror H**, **Mirror V** and **Duplicate**. **Array** makes rectangular or polar arrays. **Metadata** stores key and value pairs on an entity (used for IFC properties).
-6. Edit tools: **Trim**, **Extend**, **Offset**, **Fillet**, **Chamfer** and **Split**. Offset, fillet and chamfer take a distance or radius from the field under the tool list.
-7. Annotations: **Text** (type the text in the **Text input** field first), **Dimension** (click both points, then click where the dimension line goes), **Leader**, **Radius dim** (with a **Diameter** checkbox) and **Angle dim**. Linear dimensions follow their points when the geometry moves.
-8. Layers: the **Layers** section lists layers with **V** (visible) and **L** (locked), a colour, a line **Type** (continuous, dashed, hidden, center) and a line **Weight**. **+ Layer** adds one and **Delete layer** removes the current one.
-9. **Hatch** fills a closed boundary with lines, cross lines or a solid fill; choose the **Hatch pattern**, **Hatch angle** and **Hatch spacing** first.
-10. **Units** and **Decimals** at the top of the side panel set the display unit (mm, cm, m, in, ft) and the number of decimals.
+4. To select, use **Select** and click an entity, or click its name in the **Explorer**. Shift+click adds to or removes from the selection. Left-drag a selected entity to move it (snapped). Press Delete to delete.
+   Grips: the selection shows blue squares at its endpoints, midpoints and centres. Ctrl+click one to make it hot (red), press Space to cycle **Stretch**, **Move**, **Rotate**, **Scale** and **Mirror**, then click where it goes; Esc cancels. Stretch moves the points at the grip (a midpoint or centre grip moves its entity); Rotate turns by the direction from the grip to the click; Scale uses the distance from the grip as the factor; Mirror reflects across the line from the grip to the click. Ctrl+dragging a grip stretches at once. A plain click or drag still selects and moves.
+5. **Properties** (Sketch panel) edits the selection: the **Layer**, **Construction** (construction geometry is drawn but not used as a profile), **Width** (a model-space line width in mm, drawn to scale and exported to DXF as a wide polyline for lines, polylines and rectangles; the **Polyline** tool's **Width** option sets it for new polylines), **Group** and **Ungroup**, and the numeric fields of the shape. **Transform** has **Rotate** (angle field), **Scale** (factor field), **Mirror H**, **Mirror V** and **Duplicate**. **Array** makes rectangular or polar arrays. **Metadata** stores key and value pairs on an entity (used for IFC properties).
+6. Edit tools: **Trim**, **Extend**, **Offset**, **Fillet**, **Chamfer**, **Split** and **Break**. Offset, fillet and chamfer take a distance or radius from **Tool options** in the ribbon. **Break** removes the piece of a curve between two clicks: click the curve at the first point, then click the second point (on a circle, the piece removed runs counter-clockwise from the first click to the second).
+7. **Point** places a dot at each click (a snap node; exported to DXF as POINT). **Donut** places a filled ring at each click; set **Inside diameter** (0 for a filled disc) and **Outside diameter** in **Tool options**. A donut exports to DXF as a wide polyline, as AutoCAD writes it.
+8. Multi-line text: the **Text input** field takes several lines (Enter starts a new one); lines sit 1.5 text heights apart. Edit a text's lines in **Properties**.
+9. Annotations: **Text** (type the text in the **Text input** field first), **Dimension** (click both points, then click where the dimension line goes), **Leader**, **Radius dim** (with a **Diameter** checkbox) and **Angle dim**. Linear dimensions follow their points when the geometry moves.
+10. Layers: the **Layers** section lists layers with **V** (visible) and **L** (locked), a colour, a line **Type** (continuous, dashed, hidden, center) and a line **Weight**. **+ Layer** adds one and **Delete layer** removes the current one. On the **Modify** ribbon tab, **To current layer** moves the selection onto the current layer, and **Match layer** moves it onto the layer of the next entity you click. **Layer previous** undoes the last change to the layers' settings (visibility, lock, colour, line type and weight) and restores the current layer; new and deleted layers stay. **Bring to front** and **Send to back** (Draw order) put the selection over or under everything else in the 2D view, SVG and PDF.
+11. **Hatch** fills a closed boundary with lines, cross lines or a solid fill; choose the **Hatch pattern**, **Hatch angle** and **Hatch spacing** first. **Gradient** shades the fill from the layer colour to a dark shade along the hatch angle in the 2D view (exports fill it solid). Select several closed shapes (Shift+click) to hatch with islands: the largest is the boundary and the shapes inside it stay empty.
+12. **Table** (Annotate tab) places a grid of cells at a click, its top-left corner; set **Rows**, **Columns**, **Column width** and **Row height** in **Tool options**. Select the table to type in its cells (**Cell 1 1** is the top-left one) and change its sizes in **Properties**. A table can be moved and scaled, not rotated or mirrored; it exports as lines and text.
+13. Blocks (Home > **Blocks**): select shapes and click **Create block**. The selection becomes one block reference, its base point at the lower-left corner of the selection; texts written `{TAG}` or `{TAG=default}` become attributes. **Insert block** places the block chosen in **Tool options** (with a **Scale**) at each click; the **Blocks** node of the Explorer lists every block with its number of inserts and picks one for the tool. Select a reference to set its position, scale, angle and attribute values and to rename the block in **Properties**. **Explode** (Modify tab) turns a reference back into plain shapes. Blocks export to DXF as BLOCK, INSERT, ATTDEF and ATTRIB.
+14. Layouts (paper space): **+ Layout** in the tab strip over the view opens an A3 sheet with one viewport that shows the active sketch (or the fullest one) at the largest standard scale that fits. In the row over the sheet set the layout name, the **Paper** (A4 to A0, landscape), and for the viewport you click: **Viewport scale** (2:1 to 1:200), **Viewport sketch** and its **Centre**. **Add viewport** and **Delete viewport** change the viewports; **Plot to PDF...** writes the sheet at its paper size (with the layout open, File > Export PDF and MCP `export_project` to a `.pdf` do the same); **Model space**, **2D** or **3D** go back to the model.
+   Drawings of the 3D model (as FreeCAD's TechDraw): **Standard views** fills the sheet with the Top, Iso, Front and Right views of the bodies at one scale that fits, with overall dimensions and dashed hidden lines. For any viewport, **Viewport view** switches between a sketch and the Front, Top, Right, Left, Back, Bottom or Iso view of the model; **Section** cuts an axis view through the middle of the model (move the plane with **Section offset**) and hatches the cut; **Hidden lines** and **Dimensions** switch those on or off. **Title block** adds a title block in the lower-right corner with **Title**, **Drawn by** and **Date**; the scale and the sheet name fill themselves in. **Plot to SVG...** writes the sheet as SVG in paper millimetres.
+15. **Units** and **Decimals** at the top of the side panel set the display unit (mm, cm, m, in, ft) and the number of decimals.
 
 ![Sketch with dimensions and text](images/drafting.png)
 
-Limits: no blocks, no infinite construction lines, no stretch, no user coordinate systems, no hatch islands, and no true DXF dimension entities. See "Beyond the roadmap" in [ROADMAP.md](ROADMAP.md).
+Limits: no user coordinate systems, no true DXF dimension entities, and hatch islands are picked by selection, not by a point. See "Beyond the roadmap" in [ROADMAP.md](ROADMAP.md).
 
 More: [DESIGN.md](DESIGN.md).
 
@@ -107,6 +119,9 @@ Limits: booleans run on a mesh (0.02 mm), so curved faces take part as facets. E
 
 More: [DESIGN.md](DESIGN.md) (kernel), [ROADMAP.md](ROADMAP.md).
 
+
+Spreadsheet (as FreeCAD's): the **Spreadsheet** tab over the view opens a grid of cells A1 to Z999. Click a cell, type in **Cell content** a number with a unit (`40 mm`), a formula starting with `=` (`=B1 / 2`, `=atan(B2 / B1)`; cell references, parameters, units and functions work as in parameter expressions) or text, then press Enter. A cell with an **Alias** is a model parameter of that name: features that use it follow the sheet, and a change to any cell it depends on reaches the model in the same undo step. An alias cannot take the name of a parameter the sheet does not own. Errors show as `#ERR` in red; aliased cells carry a blue corner. **Export CSV...** writes the values as shown.
+
 ## Architecture
 
 Use this section to model a building: levels, walls, openings, rooms, floors, roofs and stairs.
@@ -131,14 +146,15 @@ More: [DESIGN.md](DESIGN.md) (architecture), [ROADMAP.md](ROADMAP.md).
 Use this section to make machine parts, place them as components and move them with joints.
 
 1. Parts: in the **Model** panel pick `Gear`, `Shaft`, `Spring`, `Bolt`, `Nut` or `Bearing`, then click **Add part**. The part is a feature; edit its parameters in **Selected feature**. Gears take module, teeth, pressure angle, face width and bore. Shafts take steps (**Add step**, **Remove step**) and a chamfer. Bolts and nuts are ISO metric, M3 to M24; **Modelled thread** swaps the cosmetic thread for a real one. Bearings are deep groove ball bearings of the 60 and 62 series. Every parameter is an expression.
-2. Components: open the **Assembly** tab, choose a body in **Component body** and click **Add component**. One body can be placed any number of times. Edit name, position, rotation, material, part number and **Grounded** in **Selected component**. **Delete component** removes it. A body that has components is drawn through them.
-3. Bill of materials: the **Bill of materials** section groups components by designation and lists quantity and mass. Export it with **File** > **Export BOM CSV...**.
-4. Joints: select a component, choose a parent in **Joint parent** and click **Add joint**. A joint is `Fixed`, `Revolute` or `Slider`; set its type in **Joint type**. Each side has a frame (origin and axis), typed or taken from a clicked face. **Limits** sets a minimum and maximum. **Closes loop** and **Free joint** make closed kinematic loops (linkages), which the app solves.
-5. To move a joint by hand, use **Drag** in the joint editor: a slider and a value. The 3D view shows the pose while you drag, and the value is written when you let go.
-6. Gizmos: select a free component in the 3D view. Three arrows move it; three rings (X, Y, Z) turn it about its centre; hold Shift to snap the turn to 15 degrees. A component whose parent joint is revolute or slider shows one handle instead: a ring about the joint axis or an arrow along it. Each drag is one undo step.
-7. Exploded views: **Explode steps** lists steps that move one component along a direction. Turn on **Exploded view** and use the **Explode slider**; **Trail lines** draws the paths. **Add explode step** adds a step. The view is display only.
-8. Interference: in **Interference** set a **Clearance limit** and click **Check**. Overlaps show in red; contact and clearance are listed. The result is dropped by any edit.
-9. Motion study: choose a revolute or slider joint, a **from** and **to** value and the number of steps, then click **Run study**. **Check collisions** also finds the first colliding step. Play the result with the step slider and **Pause**; **Export motion CSV** saves a traced point.
+2. Primitives and holes (as FreeCAD's Part Design): the **Model** ribbon tab's **Part design** group adds a **Cone**, **Torus**, **Wedge**, **Prism** or **Hole** at (0, 0) of the active sketch; the same kinds are in the Model panel's part list. A cone takes bottom and top diameters (one may be 0) and a height; a torus a ring and a tube diameter; a wedge a length, width, height and top length (0 makes a ramp, the length makes a block); a prism a number of sides, a diameter across corners and a height. A hole cuts the bodies: it runs from the sketch plane against its normal, so put it on a sketch on the face to drill (for example **Add sketch** with a **Sketch offset** at the face's height, or **Sketch on face**). **Hole type** is **Plain**, **Counterbore** (head diameter and depth) or **Countersink** (head diameter and angle); **Drill point** adds a 118 degree tip. Move a part or hole with **Part X** and **Part Y**.
+3. Components: open the **Assembly** tab, choose a body in **Component body** and click **Add component**. One body can be placed any number of times. Edit name, position, rotation, material, part number and **Grounded** in **Selected component**. **Delete component** removes it. A body that has components is drawn through them.
+4. Bill of materials: the **Bill of materials** section groups components by designation and lists quantity and mass. Export it with **File** > **Export BOM CSV...**.
+5. Joints: select a component, choose a parent in **Joint parent** and click **Add joint**. A joint is `Fixed`, `Revolute` or `Slider`; set its type in **Joint type**. Each side has a frame (origin and axis), typed or taken from a clicked face. **Limits** sets a minimum and maximum. **Closes loop** and **Free joint** make closed kinematic loops (linkages), which the app solves.
+6. To move a joint by hand, use **Drag** in the joint editor: a slider and a value. The 3D view shows the pose while you drag, and the value is written when you let go.
+7. Gizmos: select a free component in the 3D view. Three arrows move it; three rings (X, Y, Z) turn it about its centre; hold Shift to snap the turn to 15 degrees. A component whose parent joint is revolute or slider shows one handle instead: a ring about the joint axis or an arrow along it. Each drag is one undo step.
+8. Exploded views: **Explode steps** lists steps that move one component along a direction. Turn on **Exploded view** and use the **Explode slider**; **Trail lines** draws the paths. **Add explode step** adds a step. The view is display only.
+9. Interference: in **Interference** set a **Clearance limit** and click **Check**. Overlaps show in red; contact and clearance are listed. The result is dropped by any edit.
+10. Motion study: choose a revolute or slider joint, a **from** and **to** value and the number of steps, then click **Run study**. **Check collisions** also finds the first colliding step. Play the result with the step slider and **Pause**; **Export motion CSV** saves a traced point.
 
 ![Gear components in an assembly](images/assembly.png)
 
@@ -183,8 +199,9 @@ Use this section to move data in and out. File dialogs are in the **File** menu.
 
 | Format | Import | Export | Holds | Limits |
 |---|---|---|---|---|
-| `.cadproj` | **Open...** | **Save**, **Save As...** | The whole project | Format 28; older files open |
+| `.cadproj` | **Open...** | **Save**, **Save As...** | The whole project | Format 30; older files open |
 | DXF | **Import DXF...** (replaces the document) | **Export DXF...** (R12) | 2D entities | Unsupported entities are skipped and counted in the status bar; no DXF dimension entities |
+| DWG | **Import DWG...** (replaces the document) | **Export DWG...** (DWG 2018) | 2D entities | Through acadrust (MPL-2.0) and the DXF importer and exporter, so the same entities come through as with DXF |
 | SVG | **Import SVG...** (replaces the document) | **Export SVG...** | 2D entities | Visible entities of the current sketch |
 | PDF | no | **Export PDF...** | 2D vector drawing | Visible entities of the current sketch |
 | STL | **Import STL/OBJ mesh...** (adds a mesh body) | **Export STL...** | Triangles, binary export, mm | Import: closed meshes only, binary or ASCII |
@@ -245,7 +262,7 @@ Limits: command search finds only what is on screen (no menu items), and ranks b
 
 Use construction lines as drawing guides that run across the whole sheet.
 
-1. Pick **XLine** (an infinite line) or **Ray** (a line from a point onward) in the tool column.
+1. Pick **XLine** (an infinite line) or **Ray** (a line from a point onward) on the **Sketch** ribbon tab.
 2. Click the point the line passes through, then click a second point to set its direction. Every further click adds another line through the first point; Esc ends.
 3. Construction lines are construction geometry: drawn dashed, never exported, never part of a profile. Their intersections with each other and with other geometry are snap points.
 4. To change one, select it: Properties shows its point, its angle and **ray (one side only)**.
@@ -268,7 +285,7 @@ Limits: solids (Box, Cylinder, Sphere) can only be grabbed; components can be gr
 
 ## Transform by points and stretch
 
-Use these tools to move, copy, rotate, scale, mirror or stretch geometry exactly, with snaps, as in AutoCAD. They are in the tool column under the edit tools.
+Use these tools to move, copy, rotate, scale, mirror or stretch geometry exactly, with snaps, as in AutoCAD. They are on the **Home** and **Modify** ribbon tabs.
 
 1. Select the entities first (not needed for **Stretch**).
 2. Pick a tool. The hint at the top left of the 2D view says which point to pick next; a ghost shows the result.
@@ -305,7 +322,7 @@ Ctrl is the Control key; on macOS it is Cmd. The table lists the **ProjectCAD** 
 | ` (backtick) | Switch between the 2D and 3D view | when no text field has focus |
 | 1 / 3 / 7 / 0 | Front / right / top / isometric view (Ctrl+1, Ctrl+3, Ctrl+7: back, left, bottom) | when no text field has focus |
 | 5 | Orthographic or perspective | when no text field has focus |
-| Ctrl+Space | Hide or show the toolbar and side panels | when no text field has focus |
+| Ctrl+Space | Hide or show the ribbon and side panels | when no text field has focus |
 | Q / L / C / B / A / P / T / D / W / O / Shift+T | Tools: select, line, circle, rectangle, arc, polyline, text, dimension, wall, offset, trim | when no text field has focus |
 | M / Shift+C / Shift+M / Shift+S | Tools: move, copy, mirror, stretch (by points) | when no text field has focus |
 | Shift+X / Shift+R | Tools: construction line, ray | when no text field has focus |
@@ -314,7 +331,7 @@ Ctrl is the Control key; on macOS it is Cmd. The table lists the **ProjectCAD** 
 | Esc | Cancel the current tool; close command search | 2D view, 3D view, command search |
 | Enter | Apply typed coordinates; finish an edge pick; run the chosen command | coordinate field, 3D view, command search |
 | Shift (while drawing) | Snap the direction to 15 degree steps | 2D view, when no object snap is hit |
-| Shift + click | Add to or remove from the selection | 2D view, 3D view, Objects list |
+| Shift + click | Add to or remove from the selection | 2D view, 3D view, Explorer |
 | Shift (while turning a ring) | Snap the rotation to 15 degrees | rotate gizmo |
 
 | Mouse (ProjectCAD preset) | 2D view | 3D view |

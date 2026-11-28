@@ -8,8 +8,8 @@ call() { printf '{"jsonrpc":"2.0","id":%s,"method":"tools/call","params":{"name"
 # click the widget with this name; the optional third argument is its occurrence index (draw order)
 cw() { call "$1" click_widget "{\"name\":\"$2\",\"index\":${3:-0}}"; }
 
-# The pick in the 3D view is a pixel of the 1280x800 screenshot, taken after F with the plate seen from the front:
-# (600,400) is a point on the top face. Everything else is clicked by widget name.
+# The pick in the 3D view is a pixel of the 1600x1000 screenshot, taken after F with the plate seen from the front:
+# (814,510) is a point on the top face. Everything else is clicked by widget name.
 {
   printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"sketch","version":"0"}}}'
   printf '%s\n' '{"jsonrpc":"2.0","method":"notifications/initialized"}'
@@ -30,7 +30,7 @@ cw() { call "$1" click_widget "{\"name\":\"$2\",\"index\":${3:-0}}"; }
   call 15 state '{}'
   call 16 key '{"key":"F"}'
   call 17 screenshot '{}'
-  call 18 click '{"x":600,"y":400}'
+  call 18 click '{"x":814,"y":510}'
   call 19 state '{}'
   # 3. circle in sketch 1
   cw 20 Circle
@@ -71,7 +71,7 @@ cw() { call "$1" click_widget "{\"name\":\"$2\",\"index\":${3:-0}}"; }
   call 52 key '{"key":"F"}'
   call 53 screenshot '{}'
   # orbit half a turn (right-button drag, 314 px) to see the block and the sketch rectangle from the +Y side
-  call 58 drag '{"x1":500,"y1":600,"x2":814,"y2":600,"button":"secondary"}'
+  call 58 drag '{"x1":719,"y1":699,"x2":1033,"y2":699,"button":"secondary"}'
   call 59 screenshot '{}'
   # 7. back to sketch 0 in the 2D view
   cw 54 "Sketch 0"

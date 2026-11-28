@@ -6,7 +6,7 @@ fn v(x: f64, y: f64) -> DVec2 {
     DVec2::new(x, y)
 }
 fn add_in(id: EntityId, shape: Shape, sketch: u32) -> Command {
-    Command::Add(Entity { id, name: format!("e{id}"), shape, layer: 0, sketch, construction: false, group: None, meta: Default::default() })
+    Command::Add(Entity { id, name: format!("e{id}"), shape, layer: 0, sketch, construction: false, group: None, meta: Default::default(), order: 0, width: 0.0 })
 }
 fn pt(entity: EntityId, kind: PointKind) -> PointRef {
     PointRef { entity, kind }

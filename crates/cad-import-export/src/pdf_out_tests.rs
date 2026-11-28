@@ -73,11 +73,11 @@ fn one_layer_doc() -> Document {
         Shape::Line { a: v2(0.0, 0.0), b: v2(50.0, 0.0) },
         Shape::Line { a: v2(0.0, 10.0), b: v2(50.0, 20.0) },
         Shape::Text { pos: v2(5.0, 5.0), height: 4.0, angle: 0.0, text: "a(b)\\c \u{b0} \u{2300}".into() },
-        Shape::Hatch { boundary: vec![v2(0.0, 30.0), v2(10.0, 30.0), v2(10.0, 40.0), v2(0.0, 40.0)], angle: 0.0, spacing: 2.0, pattern: HatchPattern::Solid },
+        Shape::Hatch { boundary: vec![v2(0.0, 30.0), v2(10.0, 30.0), v2(10.0, 40.0), v2(0.0, 40.0)], angle: 0.0, spacing: 2.0, pattern: HatchPattern::Solid, holes: Vec::new() },
     ];
     for shape in list {
         let id = d.alloc_id();
-        d.apply(Command::Add(Entity { id, name: "e".into(), shape, layer: 1, sketch: 0, construction: false, group: None, meta: Default::default() })).unwrap();
+        d.apply(Command::Add(Entity { id, name: "e".into(), shape, layer: 1, sketch: 0, construction: false, group: None, meta: Default::default(), order: 0, width: 0.0 })).unwrap();
     }
     d
 }
@@ -106,7 +106,7 @@ fn rotated_text_uses_a_text_matrix_and_continuous_layers_an_empty_dash_array() {
     let mut d = Document::new("r");
     let id = d.alloc_id();
     let shape = Shape::Text { pos: v2(0.0, 0.0), height: 5.0, angle: std::f64::consts::FRAC_PI_2, text: "up".into() };
-    d.apply(Command::Add(Entity { id, name: "t".into(), shape, layer: 0, sketch: 0, construction: false, group: None, meta: Default::default() })).unwrap();
+    d.apply(Command::Add(Entity { id, name: "t".into(), shape, layer: 0, sketch: 0, construction: false, group: None, meta: Default::default(), order: 0, width: 0.0 })).unwrap();
     let (_, content) = check(&to_pdf(&d, 0));
     // light layer colours print black
     assert!(content.starts_with("0 0 0 RG 0 0 0 rg 0.708661 w\n[] 0 d\n"), "{content}");
@@ -126,4 +126,20 @@ fn string_escapes_and_winansi() {
     assert_eq!(pdf_string("90\u{b0}"), r"(90\260)");
     assert_eq!(pdf_string("\u{d8}12"), r"(\33012)");
     assert_eq!(pdf_string("\u{2300}5 \u{4e2d}\n"), "(D5 ? )");
+}
+
+#[test]
+fn layout_plot_has_the_paper_page_a_clipped_viewport_and_scaled_text() {
+    let mut d = Document::new("p");
+    let text = Shape::Text { pos: v2(0.0, 0.0), height: 100.0, angle: 0.0, text: "PLAN".into() };
+    d.apply(Command::Add(Entity { id: 1, name: "t".into(), shape: text, layer: 0, sketch: 0, construction: false, group: None, meta: Default::default(), order: 0, width: 0.0 })).unwrap();
+    let vp = cad_document::Viewport { at: v2(10.0, 10.0), size: v2(400.0, 277.0), center: v2(0.0, 0.0), scale: 0.02, sketch: 0, model: None };
+    let title = Some(cad_document::TitleBlock { title: "House".into(), drawn_by: "me".into(), date: "2026-11-27".into() });
+    let layout = Layout { id: 1, name: "A3".into(), paper: v2(420.0, 297.0), viewports: vec![vp], title };
+    let (media, content) = check(&layout_to_pdf(&d, &layout, &[]));
+    assert!(content.contains("(House) Tj") && content.contains("(1:50) Tj"), "title block");
+    assert_eq!(media, [0.0, 0.0, num(420.0 * PT).parse().unwrap(), num(297.0 * PT).parse().unwrap()]);
+    assert!(content.contains(" re W n"), "clip");
+    // 100 mm text at 1:50 is 2 mm on paper.
+    assert!(content.contains(&format!("BT /F1 {} Tf", num(2.0 * PT))), "{content}");
 }

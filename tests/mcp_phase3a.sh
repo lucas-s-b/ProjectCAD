@@ -22,10 +22,10 @@ st() { call "$1" set_text "{\"name\":\"$2\",\"index\":${4:-0},\"text\":\"$3\"}";
   st 8 Distance "10 mm"
   cw 9 Extrude
   call 10 state '{}'
-  # 2. fit, then a click on the top face (pixel (600, 356) in the fitted 1280 x 800 window) selects it
+  # 2. fit, then a click on the top face (pixel (814,468) in the fitted 1600 x 1000 window) selects it
   cw 11 3D
   call 12 key '{"key":"F"}'
-  call 13 click '{"x":600,"y":356}'
+  call 13 click '{"x":814,"y":468}'
   call 14 state '{}'
   # 3. section at x = 20
   cw 15 "Section view"

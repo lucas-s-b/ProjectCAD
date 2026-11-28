@@ -21,11 +21,11 @@ st() { call "$1" set_text "{\"name\":\"$2\",\"index\":${4:-0},\"text\":\"$3\"}";
   st 8 Distance "10 mm"
   cw 9 Extrude
   call 10 state '{}'
-  # 2. Shell face, then a click on the top face; in the 1280 x 800 window with the fitted camera pixel (600, 356) is the middle of the top face
+  # 2. Shell face, then a click on the top face; in the 1600 x 1000 window with the fitted camera pixel (814,468) is the middle of the top face
   cw 11 "Shell face"
   call 12 key '{"key":"F"}'
   call 13 state '{}'
-  call 14 click '{"x":600,"y":356}'
+  call 14 click '{"x":814,"y":468}'
   call 15 state '{}'
   call 16 screenshot '{}'
   # 3. the thickness field of the selected shell is the second "Thickness" field

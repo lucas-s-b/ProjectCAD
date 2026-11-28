@@ -51,11 +51,14 @@ pub struct Layout {
     pub shown: [bool; 3],
     /// Width of the left and right slots and height of the bottom slot, points (`Dock::index`).
     pub sizes: [f32; 3],
+    /// The Explorer tree on the left and the Output log at the bottom.
+    pub explorer: bool,
+    pub output: bool,
 }
 
 impl Default for Layout {
     fn default() -> Self {
-        Layout { docks: [Dock::Right; 3], shown: [true; 3], sizes: [240.0, 240.0, 220.0] }
+        Layout { docks: [Dock::Right; 3], shown: [true; 3], sizes: [240.0, 240.0, 220.0], explorer: true, output: true }
     }
 }
 

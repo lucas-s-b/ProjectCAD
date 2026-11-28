@@ -79,7 +79,7 @@ fn layer_weight_and_dash_pattern() {
     d.apply(Command::AddLayer(dashed)).unwrap();
     let id = d.alloc_id();
     let line = Shape::Line { a: DVec2::ZERO, b: DVec2::X };
-    d.apply(Command::Add(cad_document::Entity { id, name: "l".into(), shape: line, layer: 3, sketch: 0, construction: false, group: None, meta: Default::default() })).unwrap();
+    d.apply(Command::Add(cad_document::Entity { id, name: "l".into(), shape: line, layer: 3, sketch: 0, construction: false, group: None, meta: Default::default(), order: 0, width: 0.0 })).unwrap();
     let svg = to_svg(&d, 0);
     let xml = roxmltree::Document::parse(&svg).unwrap();
     let g: Vec<_> = xml.root_element().children().filter(|n| n.is_element()).collect();
@@ -99,7 +99,7 @@ fn ellipse_and_spline_elements() {
     ];
     for shape in shapes {
         let id = d.alloc_id();
-        d.apply(Command::Add(Entity { id, name: "e".into(), shape, layer: 0, sketch: 0, construction: false, group: None, meta: Default::default() })).unwrap();
+        d.apply(Command::Add(Entity { id, name: "e".into(), shape, layer: 0, sketch: 0, construction: false, group: None, meta: Default::default(), order: 0, width: 0.0 })).unwrap();
     }
     let svg = to_svg(&d, 0);
     assert!(svg.contains("<ellipse cx=\"10\" cy=\"-20\" rx=\"6\" ry=\"3\" transform=\"rotate(-90 10 -20)\"/>"), "{svg}");
@@ -132,7 +132,7 @@ fn only_the_requested_sketch_is_exported() {
     d.apply(Command::AddSketch(Sketch { id: 1, name: "S1".into(), plane, level: None })).unwrap();
     let id = d.alloc_id();
     let circle = Shape::Circle { center: DVec2::new(7.0, 8.0), radius: 3.0 };
-    d.apply(Command::Add(Entity { id, name: "c".into(), shape: circle, layer: 0, sketch: 1, construction: false, group: None, meta: Default::default() })).unwrap();
+    d.apply(Command::Add(Entity { id, name: "c".into(), shape: circle, layer: 0, sketch: 1, construction: false, group: None, meta: Default::default(), order: 0, width: 0.0 })).unwrap();
     let svg = to_svg(&d, 1);
     let xml = roxmltree::Document::parse(&svg).unwrap();
     let children: Vec<_> = xml.descendants().filter(|n| n.is_element() && n.has_tag_name("circle")).collect();
@@ -152,8 +152,8 @@ fn solid_hatch_is_filled_polygons_and_cross_has_both_line_sets() {
         let boundary = vec![DVec2::new(0.0, 0.0), DVec2::new(10.0, 0.0), DVec2::new(10.0, 10.0), DVec2::new(0.0, 10.0)];
         let mut d = Document::new("c");
         let id = d.alloc_id();
-        let shape = Shape::Hatch { boundary, angle: 0.0, spacing: 2.0, pattern };
-        d.apply(Command::Add(Entity { id, name: "h".into(), shape, layer: 0, sketch: 0, construction: false, group: None, meta: Default::default() })).unwrap();
+        let shape = Shape::Hatch { boundary, angle: 0.0, spacing: 2.0, pattern, holes: Vec::new() };
+        d.apply(Command::Add(Entity { id, name: "h".into(), shape, layer: 0, sketch: 0, construction: false, group: None, meta: Default::default(), order: 0, width: 0.0 })).unwrap();
         to_svg(&d, 0)
     };
     let count = |svg: &str, tag: &str| roxmltree::Document::parse(svg).unwrap().descendants().filter(|n| n.has_tag_name(tag)).count();
@@ -164,4 +164,27 @@ fn solid_hatch_is_filled_polygons_and_cross_has_both_line_sets() {
     let cross = hatch(HatchPattern::Cross);
     assert_eq!((count(&cross, "line"), count(&cross, "polygon")), (11, 0));
     assert_eq!(count(&hatch(HatchPattern::Lines), "line"), 5);
+}
+
+#[test]
+fn layout_plot_svg_clips_a_model_view_and_draws_the_title_block() {
+    use cad_document::{Layout, ModelView, TitleBlock, ViewDir, ViewGeometry, Viewport};
+    let d = Document::new("p");
+    let model = Some(ModelView { dir: ViewDir::Front, section: Some(5.0), hidden: true, dims: false });
+    let vp = Viewport { at: DVec2::new(10.0, 10.0), size: DVec2::new(100.0, 80.0), center: DVec2::new(20.0, 5.0), scale: 2.0, sketch: 0, model };
+    let g = ViewGeometry {
+        visible: vec![[DVec2::ZERO, DVec2::new(40.0, 0.0)]],
+        hidden: vec![[DVec2::new(0.0, 10.0), DVec2::new(40.0, 10.0)]],
+        cut: vec![[DVec2::ZERO, DVec2::new(40.0, 0.0), DVec2::new(40.0, 10.0)]],
+        hatch: Vec::new(),
+        dims: Vec::new(),
+    };
+    let title = Some(TitleBlock { title: "Bracket".into(), ..Default::default() });
+    let layout = Layout { id: 1, name: "S1".into(), paper: DVec2::new(297.0, 210.0), viewports: vec![vp], title };
+    let svg = layout_to_svg(&d, &layout, &[Some(g)]);
+    assert!(svg.contains("viewBox=\"0 -210 297 210\""), "{svg}");
+    assert!(svg.contains("<clipPath id=\"vp0\"><rect x=\"10\" y=\"-90\" width=\"100\" height=\"80\"/>"), "{svg}");
+    // x' = 2 x + (10 + 50 - 40), y' = 2 y + (10 + 40 - 10)
+    assert!(svg.contains("matrix(2 0 0 2 20 -40)"), "{svg}");
+    assert!(svg.contains("stroke-dasharray") && svg.contains("<polygon") && svg.contains(">Bracket</text>"), "{svg}");
 }

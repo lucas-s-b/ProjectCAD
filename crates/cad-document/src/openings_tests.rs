@@ -5,7 +5,7 @@ fn wall(a: (f64, f64), b: (f64, f64)) -> Wall {
     Wall { a: DVec2::new(a.0, a.1), b: DVec2::new(b.0, b.1), thickness: 200.0, height: 2500.0, align: WallAlign::Center }
 }
 fn entity(id: EntityId, sketch: SketchId, shape: Shape) -> Entity {
-    Entity { id, name: format!("x{id}"), shape, layer: 0, sketch, construction: false, group: None, meta: Default::default() }
+    Entity { id, name: format!("x{id}"), shape, layer: 0, sketch, construction: false, group: None, meta: Default::default(), order: 0, width: 0.0 }
 }
 /// A 900 x 2100 door at 1000 on `host`, with a placeholder wall copy (the history refreshes it).
 fn door(host: EntityId) -> Shape {

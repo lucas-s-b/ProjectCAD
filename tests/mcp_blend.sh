@@ -8,8 +8,8 @@ call() { printf '{"jsonrpc":"2.0","id":%s,"method":"tools/call","params":{"name"
 # click the widget with this name; the optional third argument is its occurrence index (draw order)
 cw() { call "$1" click_widget "{\"name\":\"$2\",\"index\":${3:-0}}"; }
 
-# Picks in the 3D view are pixels of the 1280x800 screenshot, taken after F: the vertical edge at the origin corner
-# (292,390); the far long edge of the plate (660,302); empty space (700,720). Everything else is clicked by widget name.
+# Picks in the 3D view are pixels of the 1600x1000 screenshot, taken after F: the vertical edge at the origin corner
+# (522,501); the far long edge of the plate (870,417); empty space (908,813). Everything else is clicked by widget name.
 {
   printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"blend","version":"0"}}}'
   printf '%s\n' '{"jsonrpc":"2.0","method":"notifications/initialized"}'
@@ -36,11 +36,11 @@ cw() { call "$1" click_widget "{\"name\":\"$2\",\"index\":${3:-0}}"; }
   call 19 state '{}'
   call 20 key '{"key":"F"}'
   call 21 screenshot '{}'
-  call 22 click '{"x":292,"y":390}'
+  call 22 click '{"x":522,"y":501}'
   call 23 state '{}'
-  call 24 click '{"x":292,"y":390}'
+  call 24 click '{"x":522,"y":501}'
   call 25 state '{}'
-  call 26 click '{"x":292,"y":390}'
+  call 26 click '{"x":522,"y":501}'
   call 27 state '{}'
   call 28 key '{"key":"Enter"}'
   call 29 state '{}'
@@ -50,7 +50,7 @@ cw() { call "$1" click_widget "{\"name\":\"$2\",\"index\":${3:-0}}"; }
   call 32 type_text '{"text":"2 mm"}'
   cw 33 "Chamfer edges"
   call 34 screenshot '{}'
-  call 35 click '{"x":660,"y":302}'
+  call 35 click '{"x":870,"y":417}'
   call 36 state '{}'
   call 37 key '{"key":"Enter"}'
   call 38 state '{}'
@@ -62,7 +62,7 @@ cw() { call "$1" click_widget "{\"name\":\"$2\",\"index\":${3:-0}}"; }
   call 42 state '{}'
   # 6. nothing under the click, then Escape
   cw 43 "Fillet edges"
-  call 44 click '{"x":700,"y":720}'
+  call 44 click '{"x":908,"y":813}'
   call 45 state '{}'
   call 46 key '{"key":"Escape"}'
   call 47 state '{}'

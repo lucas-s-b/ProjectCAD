@@ -133,12 +133,13 @@ fn invalid_parts_report_why() {
 fn every_default_part_builds_and_saves() {
     let mut d = Document::new("g");
     let defaults = PartDef::defaults();
-    assert_eq!(defaults.iter().map(PartDef::label).collect::<Vec<_>>(), ["Gear", "Shaft", "Spring", "Bolt", "Nut", "Bearing"]);
+    assert_eq!(defaults.iter().map(PartDef::label).collect::<Vec<_>>(), ["Gear", "Shaft", "Spring", "Bolt", "Nut", "Bearing", "Cone", "Torus", "Wedge", "Prism", "Hole"]);
     for (i, def) in defaults.into_iter().enumerate() {
         push(&mut d, part(i as u64 + 1, def, 0, &format!("{} mm", 100 * i)));
     }
     let r = rebuilt(&d);
-    assert_eq!(r.bodies.len(), 6);
+    // The hole tool, made here as a new body, is a body too.
+    assert_eq!(r.bodies.len(), 11);
     assert!(r.states.values().all(|s| *s == FeatureState::Ok), "{:?}", r.states);
     let v: Vec<f64> = r.bodies.iter().map(|(_, b)| b.volume()).collect();
     close(v[0], 11755.14129241726, 1e-3);
@@ -147,12 +148,17 @@ fn every_default_part_builds_and_saves() {
     close(v[3], 2283.6634278928223, 1e-2);
     close(v[4], 653.4311133185073, 1e-2);
     close(v[5], 13146.684979704914, 1e-2);
+    // Frustum, torus, trapezoid prism, hexagonal prism (facets within 1 %).
+    close(v[6], std::f64::consts::PI * 30.0 * (100.0 + 50.0 + 25.0) / 3.0, 1e-2);
+    close(v[7], 2.0 * std::f64::consts::PI.powi(2) * 20.0 * 25.0, 1e-2);
+    close(v[8], 25.0 * 20.0 * 20.0, 1e-9);
+    close(v[9], 1.5 * 3f64.sqrt() * 100.0 * 20.0, 1e-9);
     let p = std::env::temp_dir().join(format!("cadtest_{}_parts.cadproj", std::process::id()));
     d.save(&p).unwrap();
     let loaded = Document::load(&p).unwrap();
     std::fs::remove_file(&p).ok();
     assert_eq!(loaded.features(), d.features());
-    assert_eq!(FORMAT_VERSION, 29);
+    assert_eq!(FORMAT_VERSION, 30);
 }
 
 #[test]
@@ -177,4 +183,33 @@ fn old_bolts_load_cosmetic() {
     assert_eq!(bolt, PartDef::Bolt { size: "M8".into(), length: "30 mm".into(), modelled: false });
     let nut: PartDef = serde_json::from_str(r#"{"Nut":{"size":"M8"}}"#).unwrap();
     assert_eq!(nut, PartDef::Nut { size: "M8".into(), modelled: false });
+}
+
+#[test]
+fn hole_cuts_into_a_primitive_below_its_sketch() {
+    let mut d = Document::new("h");
+    let s = |x: &str| x.to_string();
+    // A 40 x 20 x 20 box as a wedge whose top is as long as its base, then a sketch on its top face.
+    let block = PartDef::Wedge { length: s("40 mm"), width: s("20 mm"), height: s("20 mm"), top: s("40 mm") };
+    push(&mut d, part(1, block, 0, "0"));
+    let plane = PlaneDef::Principal { base: BasePlane::XY, offset: "20 mm".into() };
+    d.apply(Command::AddSketch(Sketch { id: 1, name: "top".into(), plane, level: None })).unwrap();
+    let hole = PartDef::Hole {
+        diameter: s("6 mm"),
+        depth: s("10 mm"),
+        head: HoleType::Plain,
+        head_diameter: s("0"),
+        head_depth: s("0"),
+        angle: s("90 deg"),
+        point: false,
+    };
+    let kind = FeatureKind::Part { def: hole.clone(), sketch: 1, x: s("5 mm"), y: s("0"), op: BodyOp::Cut, target: Target::Auto };
+    push(&mut d, Feature { id: 2, name: "hole".into(), suppressed: false, kind });
+    let r = rebuilt(&d);
+    assert_eq!(r.states[&2], FeatureState::Ok);
+    assert_eq!(r.bodies.len(), 1);
+    close(r.bodies[0].1.volume(), 16000.0 - std::f64::consts::PI * 9.0 * 10.0, 1e-3);
+    assert_eq!(d.part(&hole).unwrap().designation(), "Hole \u{d8}6x10");
+    let prism = PartDef::Prism { sides: s("6.5"), diameter: s("10 mm"), height: s("5 mm") };
+    assert_eq!(d.part(&prism).unwrap_err(), "sides must be a whole number");
 }

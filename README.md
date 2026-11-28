@@ -104,3 +104,5 @@ Benchmarks: `cargo run --release -p cad-bench` (see [docs/BENCHMARKS.md](docs/BE
 ## License
 
 MIT, see [LICENSE](LICENSE).
+
+DWG import and export use [acadrust](https://github.com/hakanaktt/acadrust) (MPL-2.0), unmodified; its source is at that address and on [crates.io](https://crates.io/crates/acadrust). Its licence covers its own files only.

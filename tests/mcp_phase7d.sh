@@ -64,14 +64,14 @@ cp "$SET" "$SET.1"
   cw 206 "Gear #2"
   call 207 state '{}'
   # gizmo_rings of state 207 is [[[612,304],[533,364]],[[646,350],[640,483]],[[675,387],[550,353]]] (45 and 135 degree points of the X, Y, Z rings): drag the Z ring from its 45 to its 135 degree point with Shift
-  call 208 drag '{"x1":675,"y1":387,"x2":550,"y2":353,"button":"primary","shift":true}'
+  call 208 drag '{"x1":885,"y1":498,"x2":766,"y2":466,"button":"primary","shift":true}'
   call 209 state '{}'
   call 210 key '{"key":"Z","ctrl":true}'
   call 211 state '{}'
   cw 212 "Gear #3"
   call 213 state '{}'
   # gizmo_rings of state 213 is [[[803,348],[745,422]],[[864,404],[837,547]],[[871,439],[720,398]]]: the X ring from 45 to 135 degrees with Shift
-  call 214 drag '{"x1":803,"y1":348,"x2":745,"y2":422,"button":"primary","shift":true}'
+  call 214 drag '{"x1":1006,"y1":461,"x2":951,"y2":531,"button":"primary","shift":true}'
   call 215 state '{}'
   # 6. the pin on its revolute joint: the gizmo ring turns it 90 deg
   call 216 open_project "{\"path\":\"$PIN\"}"
@@ -79,7 +79,7 @@ cp "$SET" "$SET.1"
   cw 218 c2
   call 219 state '{}'
   # gizmo_joint of state 219 is {"kind":"Revolute","points":[[599,387],[572,342],[495,401]]} (centre, 45 deg, 135 deg): drag 45 to 135 with Shift
-  call 220 drag '{"x1":572,"y1":342,"x2":495,"y2":401,"button":"primary","shift":true}'
+  call 220 drag '{"x1":787,"y1":455,"x2":714,"y2":511,"button":"primary","shift":true}'
   call 221 state '{}'
   call 222 key '{"key":"Z","ctrl":true}'
   call 223 state '{}'
@@ -91,7 +91,7 @@ cp "$SET" "$SET.1"
   cw 228 c2
   call 229 state '{}'
   # gizmo_joint of state 229 is {"kind":"Slider","points":[[599,387],[602,215]]} (origin, tip): drag from the middle of the arrow (601,301) to half an arrow past the tip (604,129)
-  call 230 drag '{"x1":601,"y1":301,"x2":604,"y2":129,"button":"primary"}'
+  call 230 drag '{"x1":815,"y1":416,"x2":817,"y2":254,"button":"primary"}'
   call 231 state '{}'
 } | target/debug/cad-app.exe --mcp --background >> "$OUT" 2>> target/mcp_phase7d.err
 

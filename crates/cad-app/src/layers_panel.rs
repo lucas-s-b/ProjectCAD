@@ -5,7 +5,9 @@ use crate::widgets as w;
 use eframe::egui::{self, Button};
 
 pub fn layers_section(app: &mut CadApp, ui: &mut egui::Ui) {
-    ui.heading(crate::i18n::tr("Layers"));
+    if !w::section(ui, "Layers") {
+        return;
+    }
     let layers: Vec<Layer> = app.doc.layers().cloned().collect();
     for l in layers {
         ui.horizontal(|ui| {

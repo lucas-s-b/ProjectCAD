@@ -9,3 +9,4 @@ repository.workspace = true
 glam = { version = "0.34.3", features = ["serde"] }
 serde = { version = "1.0.229", features = ["derive"] }
 thiserror = "2.0.21"
+earcutr = "0.4.3"

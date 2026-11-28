@@ -4,7 +4,7 @@ use std::f64::consts::{FRAC_PI_4, FRAC_PI_6};
 
 fn line(id: EntityId, a: (f64, f64), b: (f64, f64)) -> Command {
     let shape = Shape::Line { a: DVec2::new(a.0, a.1), b: DVec2::new(b.0, b.1) };
-    Command::Add(Entity { id, name: format!("e{id}"), shape, layer: 0, sketch: 0, construction: false, group: None, meta: Default::default() })
+    Command::Add(Entity { id, name: format!("e{id}"), shape, layer: 0, sketch: 0, construction: false, group: None, meta: Default::default(), order: 0, width: 0.0 })
 }
 
 fn pt(entity: EntityId, kind: PointKind) -> PointRef {

@@ -7,7 +7,7 @@ fn mesh_data_of_a_box() {
     let mut doc = Document::new("box");
     let id = doc.alloc_id();
     let shape = Shape::rect(DVec2::ZERO, DVec2::new(10.0, 20.0));
-    doc.apply(Command::Add(Entity { id, name: String::new(), shape, layer: 0, sketch: 0, construction: false, group: None, meta: Default::default() })).unwrap();
+    doc.apply(Command::Add(Entity { id, name: String::new(), shape, layer: 0, sketch: 0, construction: false, group: None, meta: Default::default(), order: 0, width: 0.0 })).unwrap();
     let kind = FeatureKind::Extrude { profile: vec![id], distance: "5".into(), offset: "0".into(), taper: "0 deg".into(), op: BodyOp::New, flip: false, target: Target::Auto };
     let feature = Feature { id: doc.alloc_feature_id(), name: "box".into(), suppressed: false, kind };
     doc.apply(Command::AddFeature { index: 0, feature }).unwrap();

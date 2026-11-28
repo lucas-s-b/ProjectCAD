@@ -2,6 +2,7 @@
 use crate::app::CadApp;
 use crate::widgets as w;
 use cad_document::Command;
+use cad_geometry::annot::inside_polygon;
 use cad_geometry::{DVec2, HatchPattern, Shape, outline_paths};
 use eframe::egui;
 
@@ -24,15 +25,32 @@ pub(crate) fn hatch_boundary(shape: &Shape) -> Option<Vec<DVec2>> {
 pub fn pattern_combo(ui: &mut egui::Ui, salt: &str, pattern: &mut HatchPattern) {
     let text = format!("{pattern:?}");
     w::combo(ui, "Hatch pattern", egui::ComboBox::from_id_salt(salt).selected_text(text), |ui| {
-        for p in [HatchPattern::Lines, HatchPattern::Cross, HatchPattern::Solid] {
+        for p in [HatchPattern::Lines, HatchPattern::Cross, HatchPattern::Solid, HatchPattern::Gradient] {
             w::selectable_value(ui, pattern, p, &format!("{p:?}"));
         }
     });
 }
 
+/// The outer boundary and its islands from several closed loops: the largest loop is the boundary, the loops that lie
+/// inside it are islands (CADCraft hatch islands); loops outside it are left out.
+pub(crate) fn boundary_and_islands(mut loops: Vec<Vec<DVec2>>) -> Option<(Vec<DVec2>, Vec<Vec<DVec2>>)> {
+    let area = |l: &[DVec2]| (0..l.len()).map(|i| l[i].perp_dot(l[(i + 1) % l.len()])).sum::<f64>().abs();
+    let outer = (0..loops.len()).max_by(|&a, &b| area(&loops[a]).total_cmp(&area(&loops[b])))?;
+    let boundary = loops.swap_remove(outer);
+    let holes = loops.into_iter().filter(|l| l.iter().all(|p| inside_polygon(&boundary, *p))).collect();
+    Some((boundary, holes))
+}
+
 pub fn hatch_group(app: &mut CadApp, ui: &mut egui::Ui) {
-    let Some(id) = (app.selection.len() == 1).then(|| app.selection.iter().next().copied()).flatten() else { return };
-    let Some((boundary, layer)) = app.doc.get(id).filter(|e| !e.construction).and_then(|e| Some((hatch_boundary(&e.shape)?, e.layer))) else { return };
+    let picked: Vec<(Vec<DVec2>, u32)> = app
+        .selection
+        .iter()
+        .filter_map(|id| app.doc.get(*id))
+        .filter(|e| !e.construction)
+        .filter_map(|e| Some((hatch_boundary(&e.shape)?, e.layer)))
+        .collect();
+    let Some(layer) = picked.first().map(|p| p.1) else { return };
+    let Some((boundary, holes)) = boundary_and_islands(picked.into_iter().map(|p| p.0).collect()) else { return };
     ui.group(|ui| {
         ui.label(crate::i18n::tr("Hatch"));
         ui.horizontal(|ui| {
@@ -41,7 +59,7 @@ pub fn hatch_group(app: &mut CadApp, ui: &mut egui::Ui) {
         });
         pattern_combo(ui, "hatch_pattern_new", &mut app.hatch_pattern);
         if w::button(ui, "Hatch").clicked() {
-            let shape = Shape::Hatch { boundary, angle: app.hatch_angle_deg.to_radians(), spacing: app.hatch_spacing, pattern: app.hatch_pattern };
+            let shape = Shape::Hatch { boundary, angle: app.hatch_angle_deg.to_radians(), spacing: app.hatch_spacing, pattern: app.hatch_pattern, holes };
             let e = app.new_entity(shape, layer);
             app.exec(vec![Command::Add(e)]);
         }

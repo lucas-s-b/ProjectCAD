@@ -9,8 +9,8 @@ call() { printf '{"jsonrpc":"2.0","id":%s,"method":"tools/call","params":{"name"
 cw() { call "$1" click_widget "{\"name\":\"$2\",\"index\":${3:-0}}"; }
 st() { call "$1" set_text "{\"name\":\"$2\",\"index\":${4:-0},\"text\":\"$3\"}"; }
 
-# Picks in the 3D view are pixels of the 1280x800 screenshot, taken after F: the far long edge of the plate (660,302)
-# and the middle of its top face (600,356). Everything else is clicked by widget name.
+# Picks in the 3D view are pixels of the 1600x1000 screenshot, taken after F: the far long edge of the plate (870,417)
+# and the middle of its top face (814,468). Everything else is clicked by widget name.
 {
   printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"phase3d","version":"0"}}}'
   printf '%s\n' '{"jsonrpc":"2.0","method":"notifications/initialized"}'
@@ -29,7 +29,7 @@ st() { call "$1" set_text "{\"name\":\"$2\",\"index\":${4:-0},\"text\":\"$3\"}";
   st 14 Distance "h"
   cw 15 Extrude
   call 16 state '{}'
-  # 2. chamfer the far long edge (pixel (660,302), as in tests/mcp_blend.sh)
+  # 2. chamfer the far long edge (pixel (870,417), as in tests/mcp_blend.sh)
   cw 17 Size
   call 18 key '{"key":"A","ctrl":true}'
   call 19 type_text '{"text":"2 mm"}'
@@ -37,14 +37,14 @@ st() { call "$1" set_text "{\"name\":\"$2\",\"index\":${4:-0},\"text\":\"$3\"}";
   cw 21 "Chamfer edges"
   call 22 key '{"key":"F"}'
   call 23 screenshot '{}'
-  call 24 click '{"x":660,"y":302}'
+  call 24 click '{"x":870,"y":417}'
   call 25 key '{"key":"Enter"}'
   call 26 state '{}'
-  # 3. sketch on the top face (pixel (600,356), as in tests/mcp_shell.sh), circle r 4, boss 3 mm
+  # 3. sketch on the top face (pixel (814,468), as in tests/mcp_shell.sh), circle r 4, boss 3 mm
   cw 27 "Sketch on face"
   call 28 key '{"key":"F"}'
   call 29 screenshot '{}'
-  call 30 click '{"x":600,"y":356}'
+  call 30 click '{"x":814,"y":468}'
   call 31 state '{}'
   cw 32 Circle
   call 33 click '{"x":20,"y":10,"world":true}'

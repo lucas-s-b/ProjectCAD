@@ -62,7 +62,9 @@ pub fn show(app: &mut CadApp, ui: &mut egui::Ui) {
         return;
     }
     ui.separator();
-    ui.heading(crate::i18n::tr("Static study"));
+    if !w::section(ui, "Static study") {
+        return;
+    }
     let count = app.doc.studies().len();
     app.study_sel = app.study_sel.min(count.saturating_sub(1));
     let (mut new, mut delete) = (false, false);

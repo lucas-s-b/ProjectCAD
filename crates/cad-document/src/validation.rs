@@ -68,7 +68,7 @@ pub fn benchmarks() -> Result<Vec<Benchmark>, String> {
 /// A document whose sketch entity 1 (`shape`, XY plane) is extruded by `depth` into body 1.
 fn extruded(shape: Shape, depth: &str) -> Result<Document, String> {
     let mut d = Document::new("benchmark");
-    let profile = Entity { id: 1, name: "profile".into(), shape, layer: 0, sketch: 0, construction: false, group: None, meta: Default::default() };
+    let profile = Entity { id: 1, name: "profile".into(), shape, layer: 0, sketch: 0, construction: false, group: None, meta: Default::default(), order: 0, width: 0.0 };
     d.apply(Command::Add(profile)).map_err(|err| err.to_string())?;
     let kind = FeatureKind::Extrude { profile: vec![1], distance: depth.into(), offset: "0".into(), taper: "0 deg".into(), op: BodyOp::New, flip: false, target: Target::Auto };
     d.apply(Command::AddFeature { index: 0, feature: Feature { id: 1, name: "body".into(), suppressed: false, kind } }).map_err(|err| err.to_string())?;

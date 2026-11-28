@@ -2,7 +2,7 @@ use crate::*;
 use cad_geometry::{DVec2, Shape};
 
 fn rect_entity(id: EntityId) -> Entity {
-    Entity { id, name: format!("r{id}"), shape: Shape::rect(DVec2::ZERO, DVec2::new(40.0, 20.0)), layer: 0, sketch: 0, construction: false, group: None, meta: Default::default() }
+    Entity { id, name: format!("r{id}"), shape: Shape::rect(DVec2::ZERO, DVec2::new(40.0, 20.0)), layer: 0, sketch: 0, construction: false, group: None, meta: Default::default(), order: 0, width: 0.0 }
 }
 
 fn extrude(id: FeatureId, profile: Vec<EntityId>, distance: &str) -> Feature {
@@ -192,7 +192,7 @@ fn mesh_feature_survives_save_and_load() {
     let loaded = Document::load(&p).unwrap();
     std::fs::remove_file(&p).ok();
     assert_eq!(loaded.features()[0].kind, f.kind);
-    assert!(text.contains("\"version\": 29"), "{}", &text[..text.len().min(80)]);
+    assert!(text.contains("\"version\": 30"), "{}", &text[..text.len().min(80)]);
 }
 
 #[test]

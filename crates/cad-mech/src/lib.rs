@@ -8,6 +8,7 @@ mod interference;
 mod joint;
 mod material;
 mod part;
+mod primitive;
 mod shaft;
 mod spring;
 
@@ -18,6 +19,7 @@ pub use interference::{CONTACT_GAP, CONTACT_VOLUME, Check, Clearance, Meeting, O
 pub use joint::{face_frame, frame, mate};
 pub use material::{MATERIALS, Material, density, material};
 pub use part::Part;
+pub use primitive::{Cone, Hole, HoleHead, Prism, Torus, Wedge};
 pub use shaft::Shaft;
 pub use spring::{SEGMENTS_PER_TURN, Spring, WIRE_SIDES};
 

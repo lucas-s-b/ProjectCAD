@@ -150,7 +150,7 @@ mod tests {
         .enumerate()
         {
             let id = d.alloc_id();
-            d.apply(Command::Add(Entity { id, name: format!("e{i}"), shape, layer: 1, sketch: 0, construction: false, group: None, meta: Default::default() })).unwrap();
+            d.apply(Command::Add(Entity { id, name: format!("e{i}"), shape, layer: 1, sketch: 0, construction: false, group: None, meta: Default::default(), order: 0, width: 0.0 })).unwrap();
         }
         let p = temp("roundtrip");
         d.save(&p).unwrap();
@@ -243,7 +243,7 @@ mod tests {
     fn params_and_features_roundtrip() {
         let mut d = Document::new("f");
         let id = d.alloc_id();
-        d.apply(Command::Add(Entity { id, name: "r".into(), shape: Shape::rect(DVec2::ZERO, DVec2::ONE), layer: 0, sketch: 0, construction: false, group: None, meta: Default::default() })).unwrap();
+        d.apply(Command::Add(Entity { id, name: "r".into(), shape: Shape::rect(DVec2::ZERO, DVec2::ONE), layer: 0, sketch: 0, construction: false, group: None, meta: Default::default(), order: 0, width: 0.0 })).unwrap();
         d.apply(Command::SetParam { name: "t".into(), expr: Some("5 mm".into()) }).unwrap();
         let kind = FeatureKind::Revolve { profile: vec![id], axis: RevolveAxis::Line(id), angle: "90 deg".into(), op: BodyOp::Cut, target: Target::Auto };
         let feature = Feature { id: d.alloc_feature_id(), name: "rev".into(), suppressed: true, kind };

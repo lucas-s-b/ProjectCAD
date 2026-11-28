@@ -49,7 +49,7 @@ st() { call "$1" set_text "{\"name\":\"$2\",\"index\":${4:-0},\"text\":\"$3\"}";
   cw 30 "Bolt 2 #1"
   call 31 state '{}'
   # gizmo of state 31 is [[541,457],[723,516],[629,377],[537,275]] (origin, X, Y, Z tips): drag from the middle of the X arrow one arrow length along it
-  call 32 drag '{"x1":632,"y1":486,"x2":814,"y2":545,"button":"primary"}'
+  call 32 drag '{"x1":844,"y1":591,"x2":1016,"y2":647,"button":"primary"}'
   call 33 state '{}'
   # 6. delete component 3, undo brings it back
   cw 34 "Gear 1 #3"

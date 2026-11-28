@@ -141,7 +141,7 @@ mod tests {
         let mut d = Document::new("t");
         for (i, shape) in shapes.into_iter().enumerate() {
             let id = i as u64 + 1;
-            d.apply(Command::Add(Entity { id, name: format!("e{id}"), shape, layer: 0, sketch: 0, construction: false, group: None, meta: Default::default() })).unwrap();
+            d.apply(Command::Add(Entity { id, name: format!("e{id}"), shape, layer: 0, sketch: 0, construction: false, group: None, meta: Default::default(), order: 0, width: 0.0 })).unwrap();
         }
         d
     }

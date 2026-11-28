@@ -4,6 +4,30 @@ All notable changes to ProjectCAD. The format follows [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+### Changed
+- Game-engine layout, modelled on Roblox Studio: a ribbon of tabs (Home, Sketch, Annotate, Architecture, Modify, Model, Assembly) with icon buttons in captioned groups replaces the tool column, and the current tool's settings sit in the ribbon; an Explorer tree on the left (sketches, entities, features, components, layers, parameters, with search) replaces the Objects list; the right panel has a title bar; an Output panel at the bottom logs every status message; a tab strip over the view holds the document tab and the 2D and 3D tabs; quick Undo, Redo and Save buttons sit left of the ribbon tabs
+- MCP mode opens a 1600 x 1000 window (was 1280 x 800), so the view between the new panels still shows the area scripts draw in; 3D pixel picks in the test scripts were moved to match
+- The tool column is grouped under folding headings (Draw, Annotate, Architecture, Modify, Transform, Tool options, Primitives, Snap); the settings of the current tool sit under Tool options
+- Every panel heading folds its section with a click; the Model panel's feature buttons are grouped (Extrude and revolve, Fillet and chamfer, Patterns and mirror, Sweep and loft, Shell and draft, Mechanical parts, Feature list)
+
+### Added
+- DWG import and export (File > **Import DWG...**, **Export DWG...**, DWG 2018) through the acadrust library (MPL-2.0, unmodified), with the same entities as DXF
+- Spreadsheet (FreeCAD Spreadsheet): a Spreadsheet tab with cells A1 to Z999, a formula bar, numbers with units, formulas with cell references, parameters and functions, text, aliased cells as model parameters, and CSV export of the values
+- Drawings of the 3D model (FreeCAD TechDraw): viewports that show the Front, Top, Right, Left, Back, Bottom or Iso view of the bodies with hidden lines found by ray casting, section views with a hatched cut, overall dimensions, **Standard views** (Top, Iso, Front, Right on one sheet), a title block, and **Plot to SVG...** besides PDF
+- Blocks (CADCraft BLOCK / INSERT): **Create block** from the selection with `{TAG=default}` texts as attributes, **Insert block** with a scale, attribute values, position, scale, angle and renaming in Properties, Explode, a Blocks node in the Explorer, and DXF BLOCK / INSERT / ATTDEF / ATTRIB export
+- Paper-space layouts (CADCraft layouts, FreeCAD sheets): layout tabs over the view, A4 to A0 sheets, viewports with a sketch, a standard scale and a centre, and **Plot to PDF...** at the paper size with each viewport clipped
+- Drafting (CADCraft): hot grips on the selection (Ctrl+click a grip, then Space cycles Stretch, Move, Rotate, Scale, Mirror), draw order (**Bring to front**, **Send to back**), a model-space **Width** for every entity and for new polylines, **Layer previous**, and **Gradient** hatches
+- Drafting (CADCraft): **Table** (a grid of text cells edited in Properties), hatches with islands (select the boundary and the shapes inside it), and **Match layer** on the Modify tab
+- Drafting (CADCraft): **Point** and **Donut** tools and shapes, **Break** (remove the piece of a curve between two points), multi-line text, and **To current layer** on the Modify tab; points export to DXF as POINT and import from it, donuts as a wide polyline
+- Part design (FreeCAD Part / PartDesign): Cone, Torus, Wedge and Prism primitives and a Hole feature (plain, counterbore or countersink, optional 118 degree drill point) as part features with expression parameters, on the Model ribbon tab and in the Model panel's part list; a hole cuts the bodies against its sketch's normal; project file format 30
+- Modify ribbon: Explode (rectangles and polylines into lines), Overkill (remove exact duplicates), Measure (length and area of the selection), Isolate layers and Restore layers
+- Home > Panels and View > Explorer / Output show and hide the Explorer and Output panels
+- A trailer in Portuguese (`docs/trailer/index.html`), built from app screenshots that `python docs/trailer/make_shots.py` captures through MCP
+
+### Fixed
+- MCP: a screenshot the renderer dropped is asked for again after 30 frames instead of failing after 30 s with "application did not respond"
+- Windows: the app no longer hangs at start-up with no window on PCs whose Vulkan driver stalls (seen with Intel HD Graphics 630); it now draws with Direct3D 12, or OpenGL where Direct3D 12 is missing, and `WGPU_BACKEND=vulkan` still selects Vulkan
+
 ## [0.3.1] - 2026-11-25
 
 ### Fixed

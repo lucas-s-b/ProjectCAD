@@ -43,7 +43,7 @@ pub fn house() -> Document {
         ),
     ];
     for (kind, id, shape, sketch, meta) in items {
-        d.apply(Command::Add(Entity { id, name: format!("{kind} {id}"), shape, layer: 0, sketch, construction: false, group: None, meta })).expect("valid sample");
+        d.apply(Command::Add(Entity { id, name: format!("{kind} {id}"), shape, layer: 0, sketch, construction: false, group: None, meta, order: 0, width: 0.0 })).expect("valid sample");
     }
     d
 }

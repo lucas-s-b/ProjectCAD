@@ -7,7 +7,10 @@ use eframe::egui::{self, TextEdit};
 
 pub fn show(app: &mut CadApp, ui: &mut egui::Ui) {
     ui.separator();
-    ui.heading(crate::i18n::tr("Levels"));
+    if !w::section(ui, "Levels") {
+        rooms(app, ui);
+        return;
+    }
     let rows: Vec<(SketchId, String, String)> = app
         .doc
         .sketches()
@@ -76,7 +79,9 @@ fn rooms(app: &mut CadApp, ui: &mut egui::Ui) {
         return;
     }
     ui.separator();
-    ui.heading(crate::i18n::tr("Rooms"));
+    if !w::section(ui, "Rooms") {
+        return;
+    }
     for (id, room) in rows {
         let area = app.model.as_ref().and_then(|(_, m)| m.rooms.iter().find(|g| g.0 == id)).map(|g| g.1.area);
         ui.horizontal(|ui| {

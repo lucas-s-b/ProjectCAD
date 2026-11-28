@@ -175,6 +175,14 @@ pub fn apply(ctx: &egui::Context, lang: Language) -> bool {
             fonts.families.entry(family).or_default().push("system-script".into());
         }
     }
+    // The ribbon and Explorer icons are symbol glyphs that egui's fonts lack: a system symbol font fills them in.
+    let symbols = [r"C:\Windows\Fonts\seguisym.ttf","/System/Library/Fonts/Apple Symbols.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"];
+    if let Some(bytes) = symbols.iter().find_map(|p| std::fs::read(p).ok()) {
+        fonts.font_data.insert("system-symbols".into(), std::sync::Arc::new(egui::FontData::from_owned(bytes)));
+        for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
+            fonts.families.entry(family).or_default().push("system-symbols".into());
+        }
+    }
     ctx.set_fonts(fonts);
     ok
 }

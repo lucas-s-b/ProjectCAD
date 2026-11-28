@@ -11,7 +11,7 @@ fn circle(x: f64, r: f64) -> Shape {
     Shape::Circle { center: v(x, 0.0), radius: r }
 }
 fn add(id: EntityId, shape: Shape) -> Command {
-    Command::Add(Entity { id, name: format!("e{id}"), shape, layer: 0, sketch: 0, construction: false, group: None, meta: Default::default() })
+    Command::Add(Entity { id, name: format!("e{id}"), shape, layer: 0, sketch: 0, construction: false, group: None, meta: Default::default(), order: 0, width: 0.0 })
 }
 fn pt(entity: EntityId, kind: PointKind) -> PointRef {
     PointRef { entity, kind }

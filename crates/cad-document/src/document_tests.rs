@@ -7,7 +7,7 @@ fn circle(r: f64) -> Shape {
     Shape::Circle { center: DVec2::ZERO, radius: r }
 }
 fn entity(id: EntityId, r: f64) -> Entity {
-    Entity { id, name: format!("c{id}"), shape: circle(r), layer: 0, sketch: 0, construction: false, group: None, meta: Default::default() }
+    Entity { id, name: format!("c{id}"), shape: circle(r), layer: 0, sketch: 0, construction: false, group: None, meta: Default::default(), order: 0, width: 0.0 }
 }
 
 #[test]
@@ -18,7 +18,7 @@ fn inverses_are_correct() {
     let inv = d.apply(Command::SetShape { id: 1, shape: circle(2.0) }).unwrap();
     assert_eq!(inv, Command::SetShape { id: 1, shape: circle(1.0) });
     let inv = d.apply(Command::Remove(1)).unwrap();
-    assert_eq!(inv, Command::Add(Entity { id: 1, name: "c1".into(), shape: circle(2.0), layer: 0, sketch: 0, construction: false, group: None, meta: Default::default() }));
+    assert_eq!(inv, Command::Add(Entity { id: 1, name: "c1".into(), shape: circle(2.0), layer: 0, sketch: 0, construction: false, group: None, meta: Default::default(), order: 0, width: 0.0 }));
     assert!(d.is_empty());
 }
 
@@ -141,7 +141,7 @@ fn commands_as_json() {
     assert_eq!(serde_json::to_string(&Command::Remove(3)).unwrap(), r#"{"Remove":3}"#);
     let set = Command::SetParam { name: "w".into(), expr: Some("5 mm".into()) };
     assert_eq!(serde_json::to_string(&set).unwrap(), r#"{"SetParam":{"name":"w","expr":"5 mm"}}"#);
-    let add = Command::Add(Entity { id: 7, name: "c".into(), shape: Shape::Circle { center: DVec2::new(1.0, 2.0), radius: 3.0 }, layer: 0, sketch: 0, construction: false, group: None, meta: Default::default() });
+    let add = Command::Add(Entity { id: 7, name: "c".into(), shape: Shape::Circle { center: DVec2::new(1.0, 2.0), radius: 3.0 }, layer: 0, sketch: 0, construction: false, group: None, meta: Default::default(), order: 0, width: 0.0 });
     for c in [add, Command::RestoreGroups(vec![(1, None), (2, Some(4))])] {
         let s = serde_json::to_string(&c).unwrap();
         let back: Command = serde_json::from_str(&s).unwrap();
@@ -166,4 +166,19 @@ fn next_ids_follow_added_objects() {
     assert_eq!((n.entity, n.component, n.feature), (8, 1, 1));
     h.undo(&mut d);
     assert_eq!(d.next_ids().entity, 8);
+}
+
+#[test]
+fn draw_order_and_width_undo_and_validate() {
+    let mut d = Document::new("t");
+    d.apply(Command::Add(entity(1, 1.0))).unwrap();
+    assert_eq!(d.apply(Command::SetOrder { id: 1, order: 3 }).unwrap(), Command::SetOrder { id: 1, order: 0 });
+    assert_eq!(d.get(1).unwrap().order, 3);
+    assert_eq!(d.apply(Command::SetWidth { id: 1, width: 2.5 }).unwrap(), Command::SetWidth { id: 1, width: 0.0 });
+    assert!(matches!(d.apply(Command::SetWidth { id: 1, width: -1.0 }), Err(DocError::BadWidth)));
+    assert!(matches!(d.apply(Command::SetWidth { id: 1, width: f64::NAN }), Err(DocError::BadWidth)));
+    assert!(matches!(d.apply(Command::SetOrder { id: 9, order: 1 }), Err(DocError::NotFound(9))));
+    // Files before the fields load with order 0 and width 0.
+    let e: Entity = serde_json::from_str(r#"{"id":4,"name":"l","shape":{"Point":{"pos":[0,0]}}}"#).unwrap();
+    assert_eq!((e.order, e.width), (0, 0.0));
 }

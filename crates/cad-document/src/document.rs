@@ -100,6 +100,21 @@ pub struct Entity {
     /// Free key/value notes. Not exported to DXF or SVG.
     #[serde(default)]
     pub meta: BTreeMap<String, String>,
+    /// Draw order in the 2D view and the 2D exports: higher draws later, on top; ties keep the id order. Version 30.
+    #[serde(default, skip_serializing_if = "is_zero_i32")]
+    pub order: i32,
+    /// Model-space width of the drawn line (CADCraft polyline width), mm; 0 is a thin line. Version 30.
+    #[serde(default, skip_serializing_if = "is_zero_f64")]
+    pub width: f64,
+}
+
+// Defaults stay out of the JSON, so entities without a draw order or width read and diff as before version 30.
+fn is_zero_i32(v: &i32) -> bool {
+    *v == 0
+}
+
+fn is_zero_f64(v: &f64) -> bool {
+    *v == 0.0
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -148,6 +163,15 @@ pub struct Document {
     pub(crate) explode: Vec<ExplodeStep>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) studies: Vec<crate::study::Study>,
+    /// Block definitions by id (`crate::block`). Version 30.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) blocks: BTreeMap<crate::block::BlockId, crate::block::BlockDef>,
+    /// Paper-space layouts by id (`crate::paper`). Version 30.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) layouts: BTreeMap<crate::paper::LayoutId, crate::paper::Layout>,
+    /// Spreadsheet cells by address (`crate::sheet`). Version 30.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) sheet: BTreeMap<String, crate::sheet::Cell>,
     #[serde(skip)]
     pub(crate) revision: u64,
 }
@@ -165,6 +189,19 @@ pub enum Command {
     SetLayer(Layer),
     SetEntityLayer { id: EntityId, layer: LayerId },
     SetConstruction { id: EntityId, on: bool },
+    /// Block definitions (`crate::block`); a block that inserts still use cannot be removed. Version 30.
+    AddBlock(crate::block::BlockDef),
+    RemoveBlock(crate::block::BlockId),
+    SetBlock(crate::block::BlockDef),
+    /// Paper-space layouts (`crate::paper`). Version 30.
+    AddLayout(crate::paper::Layout),
+    /// A spreadsheet cell; None empties it. Aliases reach the parameters through `Document::set_cells`. Version 30.
+    SetCell { at: String, cell: Option<crate::sheet::Cell> },
+    RemoveLayout(crate::paper::LayoutId),
+    SetLayout(crate::paper::Layout),
+    /// Draw order and model-space width of an entity (`Entity::order`, `Entity::width`). Version 30.
+    SetOrder { id: EntityId, order: i32 },
+    SetWidth { id: EntityId, width: f64 },
     SetSettings(Settings),
     AddConstraint(ConstraintId, Constraint),
     RemoveConstraint(ConstraintId),
@@ -248,6 +285,20 @@ pub enum DocError {
     BadLineWeight,
     #[error("precision must be 0 to 8")]
     BadPrecision,
+    #[error("width must be at least 0")]
+    BadWidth,
+    #[error("block {0} not found")]
+    BlockNotFound(crate::block::BlockId),
+    #[error("block {0} already exists")]
+    BlockExists(crate::block::BlockId),
+    #[error("block {0} is still inserted")]
+    BlockInUse(crate::block::BlockId),
+    #[error("block: {0}")]
+    BadBlock(&'static str),
+    #[error("layout: {0}")]
+    BadLayout(&'static str),
+    #[error("{0} is not a cell address")]
+    BadCell(String),
     #[error("constraint {0} not found")]
     ConstraintNotFound(ConstraintId),
     #[error("constraint {0} already exists")]
@@ -336,6 +387,9 @@ impl Document {
             next_joint_id: first_joint_id(),
             explode: Vec::new(),
             studies: Vec::new(),
+            blocks: BTreeMap::new(),
+            layouts: BTreeMap::new(),
+            sheet: BTreeMap::new(),
             revision: 0,
         }
     }
@@ -398,6 +452,25 @@ impl Document {
         }
     }
 
+    fn check_block(&self, def: &crate::block::BlockDef, tol: &Tolerance) -> Result<(), DocError> {
+        if def.name.trim().is_empty() {
+            return Err(DocError::BadBlock("the name is empty"));
+        }
+        if self.blocks.values().any(|b| b.id != def.id && b.name == def.name) {
+            return Err(DocError::BadBlock("another block has this name"));
+        }
+        if def.shapes.is_empty() && def.attrs.is_empty() {
+            return Err(DocError::BadBlock("it holds nothing"));
+        }
+        for s in &def.shapes {
+            s.validate(tol)?;
+            if s.is_solid() || matches!(s, Shape::Insert { .. } | Shape::Wall(_) | Shape::Opening(_) | Shape::Room(_) | Shape::Slab(_) | Shape::Roof(_) | Shape::Stair(_)) {
+                return Err(DocError::BadBlock("only 2D drafting shapes, no nested blocks or building elements"));
+            }
+        }
+        Ok(())
+    }
+
     /// Validates first, so a failed apply changes nothing. Returns the inverse command.
     pub fn apply(&mut self, cmd: Command) -> Result<Command, DocError> {
         let tol = Tolerance::default();
@@ -415,6 +488,11 @@ impl Document {
                 }
                 if let Shape::Opening(o) = &entity.shape {
                     self.check_host(entity.sketch, o)?;
+                }
+                if let Shape::Insert { block, .. } = &entity.shape
+                    && !self.blocks.contains_key(block)
+                {
+                    return Err(DocError::BlockNotFound(*block));
                 }
                 if entity.sketch != 0 && entity.shape.is_solid() {
                     return Err(DocError::SolidOutsideBaseSketch);
@@ -504,6 +582,61 @@ impl Document {
                 let e = self.entities.get_mut(&id).ok_or(DocError::NotFound(id))?;
                 let old = std::mem::replace(&mut e.construction, on);
                 Command::SetConstruction { id, on: old }
+            }
+            Command::AddBlock(def) => {
+                self.check_block(&def, &tol)?;
+                if self.blocks.contains_key(&def.id) {
+                    return Err(DocError::BlockExists(def.id));
+                }
+                let id = def.id;
+                self.blocks.insert(id, def);
+                Command::RemoveBlock(id)
+            }
+            Command::RemoveBlock(id) => {
+                if !self.blocks.contains_key(&id) {
+                    return Err(DocError::BlockNotFound(id));
+                }
+                if self.block_in_use(id) {
+                    return Err(DocError::BlockInUse(id));
+                }
+                Command::AddBlock(self.blocks.remove(&id).expect("checked above"))
+            }
+            Command::SetBlock(def) => {
+                self.check_block(&def, &tol)?;
+                let slot = self.blocks.get_mut(&def.id).ok_or(DocError::BlockNotFound(def.id))?;
+                Command::SetBlock(std::mem::replace(slot, def))
+            }
+            Command::SetCell { at, cell } => {
+                if crate::sheet::parse_addr(&at).is_none() {
+                    return Err(DocError::BadCell(at));
+                }
+                self.apply_cell(at, cell)
+            }
+            Command::AddLayout(l) => {
+                self.check_layout(&l).map_err(DocError::BadLayout)?;
+                if self.layouts.contains_key(&l.id) {
+                    return Err(DocError::BadLayout("a layout with this id exists"));
+                }
+                let id = l.id;
+                self.layouts.insert(id, l);
+                Command::RemoveLayout(id)
+            }
+            Command::RemoveLayout(id) => Command::AddLayout(self.layouts.remove(&id).ok_or(DocError::BadLayout("no such layout"))?),
+            Command::SetLayout(l) => {
+                self.check_layout(&l).map_err(DocError::BadLayout)?;
+                let slot = self.layouts.get_mut(&l.id).ok_or(DocError::BadLayout("no such layout"))?;
+                Command::SetLayout(std::mem::replace(slot, l))
+            }
+            Command::SetOrder { id, order } => {
+                let e = self.entities.get_mut(&id).ok_or(DocError::NotFound(id))?;
+                Command::SetOrder { id, order: std::mem::replace(&mut e.order, order) }
+            }
+            Command::SetWidth { id, width } => {
+                if !(width.is_finite() && width >= 0.0) {
+                    return Err(DocError::BadWidth);
+                }
+                let e = self.entities.get_mut(&id).ok_or(DocError::NotFound(id))?;
+                Command::SetWidth { id, width: std::mem::replace(&mut e.width, width) }
             }
             Command::SetSettings(s) => {
                 if s.precision > 8 {

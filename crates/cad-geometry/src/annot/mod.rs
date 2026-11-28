@@ -1,7 +1,7 @@
 mod extra;
 mod triangulate;
 
-pub use extra::{hatch_lines, inside_polygon};
+pub use extra::{hatch_lines, inside_polygon, rings_lines};
 pub use triangulate::triangulate;
 use crate::shape::Shape;
 use glam::DVec2;
@@ -10,10 +10,15 @@ use std::f64::consts::{FRAC_PI_2, PI};
 /// Corners of the text box: baseline-left, baseline-right, top-right, top-left.
 /// shortcut: width is estimated as 0.6 * height per character, replace with real shaping when cosmic-text is added
 pub fn text_box(pos: DVec2, height: f64, angle: f64, text: &str) -> [DVec2; 4] {
-    let w = 0.6 * height * text.chars().count() as f64;
+    let w = 0.6 * height * text.lines().map(|l| l.chars().count()).max().unwrap_or(0) as f64;
     let (u, v) = (DVec2::from_angle(angle), DVec2::from_angle(angle + FRAC_PI_2));
-    [pos, pos + u * w, pos + u * w + v * height, pos + v * height]
+    // Lines after the first sit LINE_SPACING heights lower each (CADCraft MTEXT).
+    let low = pos - v * (LINE_SPACING * height * text.lines().count().saturating_sub(1) as f64);
+    [low, low + u * w, pos + u * w + v * height, pos + v * height]
 }
+
+/// Baseline-to-baseline distance of multi-line text, in text heights.
+pub const LINE_SPACING: f64 = 1.5;
 
 pub struct DimLayout {
     /// Extension lines, from the measured points to 0.5 * text_height past the dimension line.
@@ -88,8 +93,27 @@ pub struct Label {
 pub fn labels(shape: &Shape) -> Vec<Label> {
     match shape {
         Shape::Text { pos, height, angle, text } => {
-            vec![Label { text: LabelText::Literal(text.clone()), anchor: *pos, align: Align::Left, angle: *angle, height: *height }]
+            let down = DVec2::from_angle(angle - FRAC_PI_2) * (LINE_SPACING * height);
+            text.lines()
+                .enumerate()
+                .map(|(i, line)| {
+                    let anchor = *pos + down * i as f64;
+                    Label { text: LabelText::Literal(line.to_string()), anchor, align: Align::Left, angle: *angle, height: *height }
+                })
+                .collect()
         }
+        Shape::Insert { shapes, .. } => shapes.iter().flat_map(labels).collect(),
+        Shape::Table { pos, rows: _, cols, row_height, col_width, text_height, cells } => cells
+            .iter()
+            .enumerate()
+            .filter(|(_, t)| !t.trim().is_empty())
+            .map(|(i, t)| {
+                let (r, c) = ((i / *cols as usize) as f64, (i % *cols as usize) as f64);
+                // Left-aligned with a margin, the baseline so the letters sit in the middle of the row.
+                let anchor = *pos + DVec2::new(c * col_width + 0.5 * text_height, -(r + 0.5) * row_height - 0.5 * text_height);
+                Label { text: LabelText::Literal(t.clone()), anchor, align: Align::Left, angle: 0.0, height: *text_height }
+            })
+            .collect(),
         Shape::Dimension { a, b, offset, text_height } => {
             let l = dim_layout(*a, *b, *offset, *text_height);
             vec![Label { text: LabelText::Length(l.value), anchor: l.text_center, align: Align::Center, angle: l.text_angle, height: *text_height }]
@@ -102,6 +126,7 @@ pub fn labels(shape: &Shape) -> Vec<Label> {
 pub fn fills(shape: &Shape) -> Vec<[DVec2; 3]> {
     match shape {
         Shape::Dimension { a, b, offset, text_height } => dim_layout(*a, *b, *offset, *text_height).arrows.to_vec(),
+        Shape::Insert { shapes, .. } => shapes.iter().flat_map(fills).collect(),
         _ => extra::parts(shape).map(|p| p.fills).unwrap_or_default(),
     }
 }
@@ -110,6 +135,7 @@ pub fn fills(shape: &Shape) -> Vec<[DVec2; 3]> {
 pub fn strokes(shape: &Shape) -> Vec<Vec<DVec2>> {
     match shape {
         Shape::Text { .. } => Vec::new(),
+        Shape::Insert { shapes, .. } => shapes.iter().flat_map(strokes).collect(),
         Shape::Hatch { .. } | Shape::Leader { .. } | Shape::RadialDim { .. } | Shape::AngularDim { .. } => {
             extra::parts(shape).map(|p| p.strokes).unwrap_or_default()
         }
@@ -165,5 +191,67 @@ mod tests {
             assert!(l.text_angle > -FRAC_PI_2 && l.text_angle <= FRAC_PI_2 + 1e-9);
             assert!((l.text_angle - ang).abs() < 1e-9, "{b:?}");
         }
+    }
+}
+
+#[cfg(test)]
+mod batch_c_tests {
+    use super::*;
+
+    #[test]
+    fn multi_line_text_has_a_label_per_line_and_a_box_round_all() {
+        let t = Shape::Text { pos: DVec2::ZERO, height: 2.0, angle: 0.0, text: "ab\nlonger".into() };
+        let l = labels(&t);
+        assert_eq!(l.len(), 2);
+        assert!(l[1].anchor.distance(DVec2::new(0.0, -3.0)) < 1e-12);
+        let b = text_box(DVec2::ZERO, 2.0, 0.0, "ab\nlonger");
+        assert!(b[0].distance(DVec2::new(0.0, -3.0)) < 1e-12 && (b[1].x - 7.2).abs() < 1e-12 && (b[2].y - 2.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn table_grid_labels_and_limits() {
+        let cells = vec!["a".to_string(), String::new(), String::new(), "d".to_string()];
+        let t = Shape::Table { pos: DVec2::new(0.0, 10.0), rows: 2, cols: 2, row_height: 5.0, col_width: 20.0, text_height: 2.0, cells };
+        assert!(t.validate(&crate::Tolerance::default()).is_ok());
+        let (lo, hi) = t.bbox();
+        assert!(lo.truncate().distance(DVec2::new(0.0, 0.0)) < 1e-12 && hi.truncate().distance(DVec2::new(40.0, 10.0)) < 1e-12);
+        // Three row lines and three column lines.
+        assert_eq!(strokes(&t).len(), 6);
+        let l = labels(&t);
+        assert_eq!(l.len(), 2);
+        // Cell (2, 2): x 20 + margin 1, baseline at the row's middle (2.5) less half the text height.
+        assert!(l[1].anchor.distance(DVec2::new(21.0, 1.5)) < 1e-12, "{}", l[1].anchor);
+        assert_eq!(crate::pick::distance_2d(&t, DVec2::new(30.0, 7.0)), 0.0);
+        assert!(t.transformed(&crate::xform::rotation_about(DVec2::ZERO, 0.5)).is_err());
+        let Shape::Table { cells, .. } = &t else { unreachable!() };
+        let bad = Shape::Table { pos: DVec2::ZERO, rows: 2, cols: 2, row_height: 5.0, col_width: 20.0, text_height: 2.0, cells: cells[..3].to_vec() };
+        assert!(bad.validate(&crate::Tolerance::default()).is_err());
+    }
+
+    #[test]
+    fn hatch_islands_stay_empty() {
+        let sq = |c: f64, h: f64| vec![DVec2::new(c - h, c - h), DVec2::new(c + h, c - h), DVec2::new(c + h, c + h), DVec2::new(c - h, c + h)];
+        let solid = Shape::Hatch { boundary: sq(0.0, 10.0), angle: 0.0, spacing: 1.0, pattern: crate::HatchPattern::Solid, holes: vec![sq(0.0, 2.0)] };
+        let area: f64 = fills(&solid).iter().map(|[a, b, c]| 0.5 * (*b - *a).perp_dot(*c - *a).abs()).sum();
+        assert!((area - (400.0 - 16.0)).abs() < 1e-9, "{area}");
+        assert!(crate::pick::distance_2d(&solid, DVec2::ZERO) > 1.0);
+        assert_eq!(crate::pick::distance_2d(&solid, DVec2::new(5.0, 5.0)), 0.0);
+        // Lines along y = 0.5 cross the island: two pieces on that row, one elsewhere.
+        let rows = rings_lines(&[&sq(0.0, 10.0), &sq(0.0, 2.0)], 0.0, 1.0);
+        let on = |y: f64| rows.iter().filter(|l| (l[0].y - y).abs() < 1e-9).count();
+        assert_eq!((on(1.0), on(5.0)), (2, 1));
+        assert_eq!(strokes(&solid).len(), 2);
+    }
+
+    #[test]
+    fn donut_fills_its_ring_and_picks_inside_it() {
+        let d = Shape::Donut { center: DVec2::ZERO, inner: 1.0, outer: 2.0 };
+        let area: f64 = fills(&d).iter().map(|[a, b, c]| 0.5 * (*b - *a).perp_dot(*c - *a)).sum();
+        assert!((area - 3.0 * std::f64::consts::PI).abs() < 0.02, "{area}");
+        assert_eq!(crate::pick::distance_2d(&d, DVec2::new(1.5, 0.0)), 0.0);
+        assert!((crate::pick::distance_2d(&d, DVec2::new(0.5, 0.0)) - 0.5).abs() < 1e-12);
+        assert_eq!(strokes(&d).len(), 2);
+        assert!(d.validate(&crate::Tolerance::default()).is_ok());
+        assert!(Shape::Donut { center: DVec2::ZERO, inner: 2.0, outer: 1.0 }.validate(&crate::Tolerance::default()).is_err());
     }
 }

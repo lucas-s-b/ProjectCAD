@@ -345,6 +345,104 @@ Limits of batch B:
 - Construction lines reach 10 km each way (drawing, snapping and intersections); they are not exported (construction geometry never is), and trim, extend, offset and split do not take them yet.
 - The parallel snap follows the last edge hovered; it needs object snap on and yields to any object snap.
 
+## Phase 9: Game-engine layout and FreeCAD / CADCraft parity (in progress)
+A survey of FreeCAD (Part, PartDesign, Sketcher, Draft, BIM, TechDraw, FEM, Mesh, Spreadsheet, Measure, Assembly) and CADCraft (2D drafting in Rust and egui) against ProjectCAD. Most of their modelling, BIM, FEM, assembly and drafting core already exists here (Phases 2 to 8); the gaps are below, in batches.
+
+Done (batch A):
+- [x] Game-engine layout, modelled on Roblox Studio: a ribbon of tabs (Home, Sketch, Annotate, Architecture, Modify, Model, Assembly) with icon buttons in captioned groups and the current tool's settings inline; an Explorer tree on the left (sketches and their entities, features, components, layers, parameters, with search); the Properties, Model or Assembly panel on the right under a title bar; an Output log at the bottom (every status message, with filter and clear); a document tab with the 2D and 3D view tabs over the view; quick Undo, Redo and Save buttons; Home > Panels and View > Explorer / Output toggle the panels
+- [x] Explode (CADCraft EXPLODE, FreeCAD Draft Downgrade): rectangles and polylines into lines
+- [x] Overkill (CADCraft OVERKILL): remove exact duplicates in the active sketch
+- [x] Measure (FreeCAD Measure, CADCraft DIST/AREA): length and enclosed area of the selection, in the status line and Output
+- [x] Isolate layers and Restore layers (CADCraft LAYISO / LAYUNISO)
+
+Done (batch B; unit-tested; checked in the running app through MCP):
+- [x] Cone (or truncated cone), torus, wedge (ramp to block) and regular prism as part features (`PartDef`, `cad_mech::primitive`): expression parameters, placed at (x, y) of a sketch, New / Add / Cut / Intersect like any part, on the Model ribbon tab and in the part list
+- [x] Hole feature: plain, counterbore or countersink, optional 118 degree drill point; it runs against the sketch normal from 0.01 mm above the plane and is added as a cut
+- [x] Project file format 30
+
+Limits of batch B:
+- The torus is a faceted mesh body (`Body::from_mesh`), so STEP writes it faceted; cones are exact through `TrimmedBody`.
+- One hole per feature at one point; FreeCAD places a hole on every circle centre of a sketch. Tapped holes (thread data) and the helix wire (a sweep path) are left for later.
+- The wedge is FreeCAD's wedge with the top flush at one end only (no Xmin/Xmax/Zmin/Zmax offsets).
+
+Done (batch C; unit-tested; checked in the running app through MCP):
+- [x] `Shape::Point` (a screen-size dot, a snap node; DXF POINT out and in) and the Point tool
+- [x] `Shape::Donut` (filled ring or disc; DXF out as a closed two-vertex polyline with bulge 1 and constant width, as AutoCAD writes a donut) and the Donut tool with inside and outside diameters
+- [x] Break tool (`cad_geometry::edit::break_between`): lines, arcs, circles, ellipses, splines, polylines and rectangles
+- [x] Multi-line text: the Text tool's field and the Properties field take several lines; labels, pick box and every export (DXF, SVG, PDF) follow, 1.5 heights per line
+- [x] To current layer (CADCraft LAYCUR) on the Modify tab
+
+Limits of batch C:
+- Points and donuts do not show in the 3D view; points are left out of SVG and PDF.
+- Break picks raw points (no object snap on its clicks) and acts on one curve.
+- Multi-line text has no inline formatting codes (fonts, colours, stacked fractions) and writes one DXF TEXT per line.
+
+Done (batch C2; unit-tested; checked in the running app through MCP):
+- [x] `Shape::Table`: rows by columns of text cells, axis-aligned from its top-left corner; Table tool with rows, columns, column width and row height; cells typed in Properties; grid lines and cell text in every export
+- [x] Hatch islands: `Shape::Hatch` gains `holes`; lines and cross lines are clipped even-odd across all rings, solid fills are triangulated with holes (earcutr), picking skips the islands; Hatch takes the largest selected closed shape as the boundary and the selected shapes inside it as islands
+- [x] Match layer (CADCraft LAYMCH): a tool that moves the selection to the layer of the entity clicked next
+
+Limits of batch C2:
+- Tables cannot be rotated or mirrored, cells hold one line of text each, and rows or columns cannot be added after placing (place a new table).
+- Islands are not found from a pick point: select the boundary and the islands; islands inside islands are not filled again.
+
+Done (batch C3; unit-tested; checked in the running app through MCP):
+- [x] Hot grips (`cad-app` module `grips`): grips at the endpoints, midpoints and centres of the selection; Ctrl+click makes one hot (a plain click or drag still selects and moves), Space cycles Stretch / Move / Rotate / Scale / Mirror, a click applies it to the whole selection; Ctrl+dragging a grip stretches
+- [x] Draw order: `Entity::order` and `Command::SetOrder`; the 2D view, SVG and PDF draw by (order, id); Bring to front and Send to back
+- [x] Widths: `Entity::width` and `Command::SetWidth`, a model-space line width (CADCraft PLINE width) on any entity, drawn to scale, picked to its edge, DXF POLYLINE with constant width for lines, polylines and rectangles, SVG stroke width, PDF line width; the Polyline tool's Width option
+- [x] Layer previous (CADCraft LAYERP): layer states saved before every change to the layers, restored one step at a time with the current layer
+- [x] `HatchPattern::Gradient`: shaded from the colour to a quarter of it along the hatch angle in the 2D view
+
+Limits of batch C3:
+- Layer freeze is not added: a hidden layer already leaves the views, picking, snapping and exports, and the app has no regeneration to skip, so freeze would do the same as off.
+- Widths are uniform (no start and end width per segment); arcs, circles and curves export their width only to SVG and PDF.
+- Gradients are one colour fading to dark; exports (DXF, SVG, PDF) fill them solid.
+- Grips cover snap points only (no grips on dimensions' text or on hatches' boundaries beyond their vertices); Scale takes the distance as the factor, as AutoCAD does without a reference.
+
+Done (batch D; unit-tested; checked in the running app through MCP):
+- [x] Blocks (`cad_document::block`, `Shape::Insert`): definitions with attributes in the document (`AddBlock`, `RemoveBlock`, `SetBlock`; a used block cannot be removed); a reference keeps its placed geometry, so drawing, picking, snapping, transforms and every export work on it like on any shape, and `Document::refresh_inserts` rebuilds the references of a changed definition
+- [x] Create block from the selection (base point at its lower-left corner, `{TAG=default}` texts become attributes), Insert block tool with a scale, Properties for position, scale, angle, attribute values and the block name, Explode, the Explorer's Blocks node
+- [x] DXF BLOCKS section with BLOCK, ATTDEF and ENDBLK, and INSERT with ATTRIB and SEQEND
+- [x] Paper-space layouts (`cad_document::paper`): sheets with viewports (sketch, scale, centre), tabs over the view, the sheet drawn with each viewport clipped, A4 to A0 paper and scales from 2:1 to 1:200 (the page setup)
+- [x] PLOT (`cad_import_export::layout_to_pdf`): one PDF page of the paper size, viewports clipped and framed, text heights and widths scaled, line weights in paper millimetres
+
+Limits of batch D:
+- Block definitions are edited only by renaming (no edit in place yet: explode, edit and create a new block); blocks do not nest; DXF import reads no blocks.
+- References cannot be mirrored (explode them first); attribute texts are single lines.
+- Layouts have no title block, no annotations on the paper itself and no per-viewport layer visibility; viewports are moved and sized only by their fields and Add viewport; layouts are not written to DXF.
+
+Done (batch E; unit-tested; checked in the running app through MCP):
+- [x] Model views on layout viewports (`cad_document::drawing`, `Viewport::model`): Front, Back, Right, Left, Top, Bottom and Iso projections of the shown bodies and placed components; edges between faces and the outlines of curved faces; hidden lines found by casting a ray toward the viewer from each piece of an edge (BVH), drawn dashed or left out
+- [x] Section views on the axis views: the part between the plane and the viewer is cut away, the cut is filled and hatched at 45 degrees (2.5 mm on paper) with its outline, and edges behind it are hidden
+- [x] Overall width and height dimensions of a view (3.5 mm text on paper); Standard views (Top, Iso, Front, Right at one fitting scale); a title block with title, drawn by, date, scale and sheet
+- [x] Plots of a sheet with model views, section fills, hidden lines, dimensions and the title block to PDF and to SVG (`layout_to_svg`, paper millimetres, a clip path per viewport)
+
+Limits of batch E:
+- Hidden lines are tested on pieces of each edge (at most 64 per edge, about 1/300 of the model size), so an edge can change from visible to hidden up to one piece late; faceted curved faces show faceted outlines.
+- Dimensions are the overall width and height only; no dimensions picked on view edges, no centre lines, no detail or auxiliary views, and section planes are axis-aligned.
+- Model views follow the model on every rebuild; they are computed when shown and cached per viewport.
+
+Done (batch F, spreadsheet; unit-tested; checked in the running app through MCP):
+- [x] `cad_document::sheet`: cells by address (A1 to Z999) with content and an optional alias, `Command::SetCell`; a formula's cell references are replaced by the referenced cells' formulas (loops reported), so it evaluates with the parameter expressions of `cad_params` (units, functions, parameters)
+- [x] Aliased cells are parameters: `Document::set_cells` emits the cell edits and the `SetParam` of every alias whose formula changed or went away, as one undo step; an alias never takes over a parameter the sheet does not own
+- [x] The Spreadsheet tab: formula bar (content, alias, Clear cell), a virtualised grid with values, units, text and errors, aliased cells marked, CSV export of the values
+
+Limits of batch F:
+- No cell ranges or range functions (SUM over A1:A9), no copy and paste of cells, no formatting, one sheet per project.
+- An aliased parameter edited in the Model panel's Parameters list is overwritten by the sheet's next change.
+
+Done (batch F2, DWG; unit-tested; checked in the running app through MCP):
+- [x] DWG import (`from_dwg`): acadrust reads the DWG and writes DXF, which the DXF importer reads; DWG export (`to_dwg`): the DXF export read by acadrust and written as DWG 2018 (AC1032); File > Import DWG... and Export DWG..., MCP `import_project` and `export_project` with `.dwg`
+- [x] acadrust 0.6.8 (MPL-2.0, from github.com/hakanaktt/acadrust) as an unmodified dependency without its Rayon feature; the README names it and where its source is
+
+Limits of batch F2:
+- DWG carries what the DXF path carries: entities the DXF importer does not know are skipped and counted; blocks inside DWG files are not expanded on import; exports are 2D sketches only.
+
+Planned:
+- IGES and STEP import stay ruled out (see below)
+- Batch G, Sketcher depth (FreeCAD): external geometry from model edges, carbon copy, B-spline by control points, constraint redundancy and conflict report per constraint
+- Batch H, interface: dock panels by drag and drop, float panels, a command line with keyword prompts and script files (CADCraft `.scr`), command search over menu items
+
 ## Beyond the roadmap
 The roadmap ended with Phase 7; Phase 8 takes the 2D drafting items below. Everything below was deferred by a phase ("Phase 7", "later") or ruled out, and is not done. The lines in the phases above stay as they were written; this list is the current state.
 

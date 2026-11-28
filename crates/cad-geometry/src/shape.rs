@@ -18,6 +18,9 @@ pub enum HatchPattern {
     Cross,
     /// A filled region, no lines.
     Solid,
+    /// A filled region shaded along `angle` from the entity colour to a dark shade of it (CADCraft gradient fill).
+    /// The 2D view draws the shading; exports fill it solid. Version 30.
+    Gradient,
 }
 
 /// How far a construction line reaches each way for drawing, snapping and intersections, mm (10 km).
@@ -45,12 +48,15 @@ pub enum Shape {
     /// Passes through every point.
     Spline { points: Vec<DVec2>, closed: bool },
     /// Closed polygon filled by `pattern`: parallel lines at `angle` (radians) every `spacing`, two crossing sets, or solid.
+    /// `holes` are islands inside the boundary that stay empty (CADCraft hatch islands; version 30).
     Hatch {
         boundary: Vec<DVec2>,
         angle: f64,
         spacing: f64,
         #[serde(default)]
         pattern: HatchPattern,
+        #[serde(default)]
+        holes: Vec<Vec<DVec2>>,
     },
     /// Arrow at `points[0]`, text at the last point.
     Leader { points: Vec<DVec2>, text: String, text_height: f64 },
@@ -72,6 +78,27 @@ pub enum Shape {
     Roof(Roof),
     /// A straight stair; only in level sketches.
     Stair(Stair),
+    /// A point marker (CADCraft POINT), drawn as a dot of fixed screen size; a node for snapping. Version 30.
+    Point { pos: DVec2 },
+    /// A filled ring between two circles about `center` (CADCraft DONUT); `inner` 0 fills a disc. Radii. Version 30.
+    Donut { center: DVec2, inner: f64, outer: f64 },
+    /// A grid of text cells (CADCraft TABLE), `pos` at its top-left corner, axis-aligned; `cells` row by row, top row
+    /// first, `rows * cols` of them. Version 30.
+    Table { pos: DVec2, rows: u32, cols: u32, row_height: f64, col_width: f64, text_height: f64, cells: Vec<String> },
+    /// A block reference (CADCraft INSERT): block definition `block` placed at `pos`, turned by `angle` (radians) and
+    /// scaled by `scale`; `attrs` are attribute values by tag. `shapes` is the definition's geometry with this placement
+    /// applied, in sketch coordinates, which the document keeps in step with the definition. Version 30.
+    Insert { block: u32, pos: DVec2, scale: f64, angle: f64, attrs: Vec<(String, String)>, shapes: Vec<Shape> },
+}
+
+/// Most rows or columns of a table.
+pub const TABLE_MAX: u32 = 200;
+
+impl Shape {
+    /// The corner points of a table's grid lines: (x of each column line, y of each row line, top first).
+    pub fn table_lines(pos: DVec2, rows: u32, cols: u32, row_height: f64, col_width: f64) -> (Vec<f64>, Vec<f64>) {
+        ((0..=cols).map(|c| pos.x + f64::from(c) * col_width).collect(), (0..=rows).map(|r| pos.y - f64::from(r) * row_height).collect())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
@@ -133,8 +160,16 @@ impl Shape {
             }
             Shape::Spline { points, .. } => points.iter().all(|p| p.is_finite()),
             Shape::XLine { point, dir, .. } => point.is_finite() && dir.is_finite(),
-            Shape::Hatch { boundary, angle, spacing, .. } => {
-                boundary.iter().all(|p| p.is_finite()) && angle.is_finite() && spacing.is_finite()
+            Shape::Point { pos } => pos.is_finite(),
+            Shape::Insert { pos, scale, angle, shapes, .. } => {
+                pos.is_finite() && scale.is_finite() && angle.is_finite() && shapes.iter().all(|s| s.validate(tol).is_ok())
+            }
+            Shape::Table { pos, row_height, col_width, text_height, .. } => {
+                pos.is_finite() && row_height.is_finite() && col_width.is_finite() && text_height.is_finite()
+            }
+            Shape::Donut { center, inner, outer } => center.is_finite() && inner.is_finite() && outer.is_finite(),
+            Shape::Hatch { boundary, angle, spacing, holes, .. } => {
+                boundary.iter().chain(holes.iter().flatten()).all(|p| p.is_finite()) && angle.is_finite() && spacing.is_finite()
             }
             Shape::Leader { points, text_height, .. } => points.iter().all(|p| p.is_finite()) && text_height.is_finite(),
             Shape::RadialDim { center, radius, angle, text_height, .. } => {
@@ -168,6 +203,22 @@ impl Shape {
             }
             Shape::Circle { radius, .. } | Shape::Sphere { radius, .. } if *radius <= t => {
                 Err(GeomError::Degenerate("radius must be positive"))
+            }
+            Shape::Donut { inner, outer, .. } if *inner < 0.0 || *outer <= *inner + t => {
+                Err(GeomError::Degenerate("donut needs 0 <= inner radius < outer radius"))
+            }
+            Shape::Insert { scale, .. } if *scale <= t => Err(GeomError::Degenerate("block scale must be positive")),
+            Shape::Insert { shapes, .. } if shapes.iter().any(Shape::is_solid) => {
+                Err(GeomError::Unsupported("a block holds 2D shapes only"))
+            }
+            Shape::Table { rows, cols, .. } if !(1..=TABLE_MAX).contains(rows) || !(1..=TABLE_MAX).contains(cols) => {
+                Err(GeomError::Degenerate("table needs 1 to 200 rows and columns"))
+            }
+            Shape::Table { row_height, col_width, text_height, .. } if *row_height <= t || *col_width <= t || *text_height <= t => {
+                Err(GeomError::Degenerate("table row height, column width and text height must be positive"))
+            }
+            Shape::Table { rows, cols, cells, .. } if cells.len() != (*rows * *cols) as usize => {
+                Err(GeomError::Degenerate("table needs one cell per row and column"))
             }
             Shape::Cylinder { radius, height, .. } if *radius <= t || *height <= t => {
                 Err(GeomError::Degenerate("radius and height must be positive"))
@@ -322,6 +373,10 @@ impl Shape {
             Shape::Spline { .. } => "Spline",
             Shape::XLine { ray: false, .. } => "XLine",
             Shape::XLine { ray: true, .. } => "Ray",
+            Shape::Point { .. } => "Point",
+            Shape::Table { .. } => "Table",
+            Shape::Insert { .. } => "Insert",
+            Shape::Donut { .. } => "Donut",
             Shape::Hatch { .. } => "Hatch",
             Shape::Leader { .. } => "Leader",
             Shape::RadialDim { .. } => "Radial dimension",
@@ -350,9 +405,15 @@ impl Shape {
             | Shape::Ellipse { center, .. }
             | Shape::RadialDim { center, .. }
             | Shape::AngularDim { center, .. } => *center += d2,
-            Shape::Hatch { boundary: points, .. } | Shape::Leader { points, .. } => points.iter_mut().for_each(|p| *p += d2),
+            Shape::Hatch { boundary, holes, .. } => boundary.iter_mut().chain(holes.iter_mut().flatten()).for_each(|p| *p += d2),
+            Shape::Leader { points, .. } => points.iter_mut().for_each(|p| *p += d2),
             Shape::Polyline { points, .. } | Shape::Spline { points, .. } => points.iter_mut().for_each(|p| *p += d2),
-            Shape::Text { pos, .. } | Shape::XLine { point: pos, .. } => *pos += d2,
+            Shape::Text { pos, .. } | Shape::XLine { point: pos, .. } | Shape::Point { pos } | Shape::Table { pos, .. } => *pos += d2,
+            Shape::Donut { center, .. } => *center += d2,
+            Shape::Insert { pos, shapes, .. } => {
+                *pos += d2;
+                shapes.iter_mut().for_each(|s| s.translate(d));
+            }
             Shape::Dimension { a, b, .. } => {
                 *a += d2;
                 *b += d2;
@@ -385,7 +446,13 @@ impl Shape {
     pub fn bbox(&self) -> (DVec3, DVec3) {
         match self {
             // An infinite line has no box; its anchor point keeps fits and extents finite.
-            Shape::XLine { point, .. } => (point.extend(0.0), point.extend(0.0)),
+            Shape::XLine { point, .. } | Shape::Point { pos: point } => (point.extend(0.0), point.extend(0.0)),
+            Shape::Insert { pos, shapes, .. } => shapes.iter().map(Shape::bbox).reduce(|a, b| (a.0.min(b.0), a.1.max(b.1))).unwrap_or((pos.extend(0.0), pos.extend(0.0))),
+            Shape::Table { pos, rows, cols, row_height, col_width, .. } => {
+                let size = DVec2::new(f64::from(*cols) * col_width, -f64::from(*rows) * row_height);
+                (pos.min(*pos + size).extend(0.0), pos.max(*pos + size).extend(0.0))
+            }
+            Shape::Donut { center, outer, .. } => ((*center - *outer).extend(0.0), (*center + *outer).extend(0.0)),
             Shape::Line { a, b } => (a.min(*b).extend(0.0), a.max(*b).extend(0.0)),
             Shape::Circle { center, radius } => {
                 let r = DVec2::splat(*radius);

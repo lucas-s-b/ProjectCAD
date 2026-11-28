@@ -62,7 +62,7 @@ cw() { call "$1" click_widget "{\"name\":\"$2\",\"index\":${3:-0}}"; }
   # 7. dashed layer, export, final screenshot with nothing selected
   cw 44 Type
   cw 45 Dashed
-  # clicking empty canvas (a pixel of the 1280x800 screenshot) deselects
+  # clicking empty canvas (a pixel of the 1600x1000 screenshot) deselects
   call 46 click '{"x":800,"y":700}'
   call 47 state '{}'
   call 48 export_project "{\"path\":\"$SVG\"}"

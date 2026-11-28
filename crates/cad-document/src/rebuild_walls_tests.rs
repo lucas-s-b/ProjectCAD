@@ -19,7 +19,7 @@ fn house() -> Document {
     .unwrap();
     for (id, a, b) in [(1, (0.0, 0.0), (4000.0, 0.0)), (2, (4000.0, 0.0), (4000.0, 3000.0)), (3, (2000.0, 0.0), (2000.0, 3000.0))] {
         let w = Wall { a: DVec2::new(a.0, a.1), b: DVec2::new(b.0, b.1), thickness: 200.0, height: 2500.0, align: WallAlign::Center };
-        let e = Entity { id, name: format!("w{id}"), shape: Shape::Wall(w), layer: 0, sketch: 1, construction: false, group: None, meta: Default::default() };
+        let e = Entity { id, name: format!("w{id}"), shape: Shape::Wall(w), layer: 0, sketch: 1, construction: false, group: None, meta: Default::default(), order: 0, width: 0.0 };
         d.apply(Command::Add(e)).unwrap();
     }
     d
@@ -62,7 +62,7 @@ fn close6(a: f64, b: f64) {
 fn opening(id: EntityId, host: EntityId, at: f64, (width, height, sill): (f64, f64, f64), kind: OpeningKind) -> Entity {
     let wall = Wall { a: DVec2::ZERO, b: DVec2::new(1.0, 0.0), thickness: 1.0, height: 1.0, align: WallAlign::Center };
     let o = Opening { host, wall, at, width, height, sill, kind, hinge_b: false, swing_left: true };
-    Entity { id, name: format!("o{id}"), shape: Shape::Opening(o), layer: 0, sketch: 1, construction: false, group: None, meta: Default::default() }
+    Entity { id, name: format!("o{id}"), shape: Shape::Opening(o), layer: 0, sketch: 1, construction: false, group: None, meta: Default::default(), order: 0, width: 0.0 }
 }
 
 #[test]
@@ -84,7 +84,7 @@ fn doors_and_windows_cut_their_walls() {
 }
 
 fn in_level(id: EntityId, shape: Shape) -> Entity {
-    Entity { id, name: format!("x{id}"), shape, layer: 0, sketch: 1, construction: false, group: None, meta: Default::default() }
+    Entity { id, name: format!("x{id}"), shape, layer: 0, sketch: 1, construction: false, group: None, meta: Default::default(), order: 0, width: 0.0 }
 }
 
 fn wall_shape(a: (f64, f64), b: (f64, f64)) -> Shape {
