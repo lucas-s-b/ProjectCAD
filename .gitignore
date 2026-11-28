@@ -14,6 +14,9 @@
 Thumbs.db
 Desktop.ini
 
+# Rendered trailer video (docs/trailer/render_mp4.py makes it)
+/docs/trailer/*.mp4
+
 # Temporary files
 *.tmp
 *.log

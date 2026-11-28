@@ -1,6 +1,6 @@
 //! Lookup of named widgets for the MCP tools `widgets`, `click_widget` and `set_text`.
 use crate::app::CadApp;
-use crate::widgets::WidgetHit;
+use crate::ui::widgets::WidgetHit;
 use eframe::egui;
 use serde_json::{Value, json};
 

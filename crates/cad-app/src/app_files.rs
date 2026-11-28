@@ -166,7 +166,7 @@ impl CadApp {
             }
         };
         let n = triangles.len();
-        let id = crate::model_features::add_feature(self, &stem, FeatureKind::Mesh { positions, triangles });
+        let id = crate::modeling::model_features::add_feature(self, &stem, FeatureKind::Mesh { positions, triangles });
         if self.doc.feature(id).is_none() {
             return Err(self.status.clone());
         }
@@ -233,7 +233,7 @@ impl CadApp {
                 if layout.viewports.iter().any(|v| v.model.is_some()) && !self.model_current() {
                     return Err("the model is still rebuilding; try again in a moment".into());
                 }
-                let views = crate::paper_view::all_views(self, &layout);
+                let views = crate::sheets::paper_view::all_views(self, &layout);
                 if ext == "pdf" {
                     cad_import_export::layout_to_pdf(&self.doc, &layout, &views)
                 } else {
@@ -242,7 +242,7 @@ impl CadApp {
             }
             Some("svg") => cad_import_export::to_svg(&self.doc, self.sketch).into_bytes(),
             // With the Spreadsheet tab open, CSV is the sheet's values; else the bill of materials.
-            Some("csv") if self.sheet_open => format!("\u{feff}{}", crate::sheet_view::csv(self)).into_bytes(),
+            Some("csv") if self.sheet_open => format!("\u{feff}{}", crate::sheets::sheet_view::csv(self)).into_bytes(),
             Some("dxf") => cad_import_export::to_dxf(&self.doc, self.sketch).into_bytes(),
             Some("dwg") => cad_import_export::to_dwg(&self.doc, self.sketch)?,
             Some("pdf") => cad_import_export::to_pdf(&self.doc, self.sketch),

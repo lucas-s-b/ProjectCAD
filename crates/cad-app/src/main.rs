@@ -1,70 +1,19 @@
 // Release builds on Windows are GUI programs: no console window opens with the app. Piped stdin/stdout (the MCP
 // mode) still work, since a parent that pipes them hands the handles over.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-mod analysis_worker;
+mod analysis;
 mod app;
 mod app_files;
 mod app_ops;
-mod blocks;
-mod arrange;
-mod assembly_check;
-mod assembly_joints;
-mod assembly_panel;
-mod camera;
-mod cleanup;
-mod constraint_options;
-mod coord_input;
-mod dim_link;
-mod constraints_panel;
-mod layers_panel;
-mod mass_panel;
-mod mesh_panel;
-mod study_panel;
-mod validation_panel;
-mod motion_panel;
-mod edge_pick;
-mod explorer;
-mod face_pick;
-mod gizmo;
-mod keymap;
-mod navigation;
-mod glyphs;
-mod grips;
-mod groups;
-mod i18n;
-mod floor_panel;
-mod hatch_panel;
+mod assembly;
+mod config;
+mod drafting;
 mod mcp;
-mod model_levels;
-mod model_sketches;
-mod model_features;
-mod model_shell;
-mod model_section;
-mod model_pattern;
-mod model_parts;
-mod model_sweep;
-mod model_panel;
-mod palette;
-mod paper_view;
-mod panels;
+mod modeling;
 mod plugins;
-mod rebuild_worker;
-mod scene_mesh;
-mod settings;
-mod sheet_view;
-mod settings_window;
-mod transform;
-mod tutorial;
-mod properties_panel;
-mod toolbar;
-mod view2d;
-mod view2d_annot;
-mod view2d_edit;
-mod view2d_tools;
-mod view2d_walls;
-mod view2d_xform;
-mod view3d;
-mod widgets;
+mod scene;
+mod sheets;
+mod ui;
 
 use app::CadApp;
 use eframe::egui;
@@ -134,7 +83,7 @@ fn wgpu_options() -> eframe::egui_wgpu::WgpuConfiguration {
 static LAST_PANIC: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 
 fn report_crash(text: &str) {
-    let log = settings::path(false).and_then(|p| Some(p.parent()?.join("crash.log")));
+    let log = config::settings::path(false).and_then(|p| Some(p.parent()?.join("crash.log")));
     let mut shown = text.to_string();
     if let Some(log) = &log {
         let _ = std::fs::create_dir_all(log.parent().unwrap_or(log));

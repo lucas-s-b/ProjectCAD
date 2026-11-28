@@ -75,15 +75,15 @@ cargo clippy --workspace --all-targets -- -D warnings
 
 Neither opens a window. CI runs both on Windows, Linux and macOS.
 
-End-to-end scripts in `tests/` drive the app through MCP. Build first, then run one script or all of them:
+End-to-end scripts in `tests/` drive the app through MCP. They are grouped by area: `analysis`, `app` (smoke test, rebuild worker, controls, performance, docking, plugins, ribbon, documentation screenshots), `architecture`, `assembly`, `drafting`, `files` (import and export), `modeling` and `sheets` (layouts, drawings, spreadsheet). A name such as `phase5b` is the phase and batch in [docs/ROADMAP.md](docs/ROADMAP.md), and each script starts with what it tests. Build first, then run one script or all of them:
 
 ```bash
 cargo build -p cad-app -p cad-bench && cargo build -p cad-plugin-api --examples
-bash tests/mcp_smoke.sh
-for s in tests/mcp_*.sh; do bash "$s" || echo "FAIL $s"; done
+bash tests/app/mcp_smoke.sh
+for s in tests/*/mcp_*.sh; do bash "$s" || echo "FAIL $s"; done
 ```
 
-The scripts start `target/debug/cad-app.exe --mcp --background`, an off-screen window driven over MCP with no OS mouse or keyboard input. They need a GPU, run in Git Bash on Windows (they call `cad-app.exe`) and are not part of CI. `SHOTS=docs/images bash tests/mcp_docs_shots.sh` remakes the screenshots of the user guide.
+The scripts start `target/debug/cad-app.exe --mcp --background`, an off-screen window driven over MCP with no OS mouse or keyboard input. They need a GPU, run in Git Bash on Windows (they call `cad-app.exe`) and are not part of CI. `SHOTS=docs/images bash tests/app/mcp_docs_shots.sh` remakes the screenshots of the user guide.
 
 Benchmarks: `cargo run --release -p cad-bench` (see [docs/BENCHMARKS.md](docs/BENCHMARKS.md)). Validation report: `cargo run --release -p cad-bench -- validate` (see [docs/VALIDATION.md](docs/VALIDATION.md)).
 
@@ -95,6 +95,7 @@ Benchmarks: `cargo run --release -p cad-bench` (see [docs/BENCHMARKS.md](docs/BE
 - [docs/VALIDATION.md](docs/VALIDATION.md): validation benchmarks for the analysis results
 - [docs/BENCHMARKS.md](docs/BENCHMARKS.md): performance measurements
 - [docs/PLUGINS.md](docs/PLUGINS.md): plugin developer guide
+- [docs/evaluations](docs/evaluations): the B-Rep kernel and boolean libraries that were measured, with the test sources
 - [CHANGELOG.md](CHANGELOG.md): changes per release
 
 ## Automation and plugins

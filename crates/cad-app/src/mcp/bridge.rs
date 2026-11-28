@@ -210,8 +210,8 @@ impl Bridge {
         let hit = match super::widget_req::find(&app.widgets, &job.name, job.index) {
             Ok(h) => (h.rect.center(), h.visible),
             // A ribbon tool on another tab: show that tab, then look again.
-            Err(_) if !retried && crate::toolbar::tab_of(&job.name).is_some_and(|t| t != app.ribbon) => {
-                crate::toolbar::request_tab(ctx, crate::toolbar::tab_of(&job.name).unwrap_or(app.ribbon));
+            Err(_) if !retried && crate::ui::toolbar::tab_of(&job.name).is_some_and(|t| t != app.ribbon) => {
+                crate::ui::toolbar::request_tab(ctx, crate::ui::toolbar::tab_of(&job.name).unwrap_or(app.ribbon));
                 self.scrolling = Some((job, tx, SCROLL_FRAMES));
                 ctx.request_repaint();
                 return;
@@ -225,7 +225,7 @@ impl Bridge {
             if retried {
                 let _ = tx.send(Err(format!("widget '{}' is not visible", job.name)));
             } else {
-                crate::widgets::request_scroll(ctx, &job.name, job.index);
+                crate::ui::widgets::request_scroll(ctx, &job.name, job.index);
                 self.scrolling = Some((job, tx, SCROLL_FRAMES));
                 ctx.request_repaint();
             }
@@ -365,7 +365,7 @@ fn applied_json(app: &CadApp, n: usize) -> Value {
 fn insert_model(app: &CadApp, m: &mut serde_json::Map<String, Value>) {
     use cad_document::FeatureState;
     let model = app.model.as_ref().map(|(_, r)| r);
-    let body = model.and_then(crate::model_panel::totals).map(|t| {
+    let body = model.and_then(crate::modeling::model_panel::totals).map(|t| {
         let c = t.centroid;
         json!({ "volume": t.volume, "area": t.area, "centroid": [c.x, c.y, c.z], "triangles": t.triangles, "faces": t.faces })
     });
@@ -574,14 +574,14 @@ fn state_json(app: &CadApp, ctx: &egui::Context) -> Value {
     m.insert("modal".into(), json!(app.modal.as_ref().map(|md| json!({ "mode": md.mode.name(), "axis": md.axis, "plane": md.plane, "typed": md.typed }))));
     m.insert("camera3d".into(), json!({ "yaw": app.cam3d.yaw.to_degrees(), "pitch": app.cam3d.pitch.to_degrees(), "distance": app.cam3d.distance, "ortho": app.cam3d.ortho }));
     m.insert("ui".into(), json!({ "settings_open": app.settings_open, "focus_mode": app.focus_mode, "gizmo_mode": format!("{:?}", app.gizmo_mode), "rebind": app.rebind.map(|(a, s)| json!([a, s])), "osnap": app.osnap, "grid_snap": app.grid_snap }));
-    m.insert("palette".into(), json!(app.palette.as_ref().map(|p| json!({ "matches": crate::palette::ranked(&p.query, &p.items, crate::palette::SHOWN).iter().map(|(n, _)| n).collect::<Vec<_>>(), "query": p.query }))));
+    m.insert("palette".into(), json!(app.palette.as_ref().map(|p| json!({ "matches": crate::ui::palette::ranked(&p.query, &p.items, crate::ui::palette::SHOWN).iter().map(|(n, _)| n).collect::<Vec<_>>(), "query": p.query }))));
     m.insert("plugins".into(), json!({"available": app.plugins.iter().map(|p| &p.name).collect::<Vec<_>>(), "errors": app.plugin_errors, "running": app.plugin.as_ref().map(|p| &p.name)}));
     m.insert("section_cap_area".into(), json!(cap_area));
     let p = app.perf;
     m.insert("perf".into(), json!({ "frame_ms": p.frame_ms, "instances": p.instances, "meshes": p.meshes, "scene_ms": p.scene_ms, "scene_vertices": p.scene_vertices }));
     // Replies wait while a job runs, so `running` is null in them; `finished` counts jobs handed over.
     m.insert("jobs".into(), json!({ "cancelled": app.jobs.cancelled, "finished": app.jobs.finished, "running": app.jobs.running().map(|(k, _)| k.name()) }));
-    m.insert("constraint_status".into(), json!(crate::constraints_panel::status_text(&app.doc)));
+    m.insert("constraint_status".into(), json!(crate::drafting::constraints_panel::status_text(&app.doc)));
     m.insert("document".into(), serde_json::to_value(&app.doc).unwrap_or(Value::Null));
     Value::Object(m)
 }

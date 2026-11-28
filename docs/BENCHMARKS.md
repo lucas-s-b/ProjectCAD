@@ -31,7 +31,7 @@ Solver rows (the other rows are from the earlier run) re-measured after the swit
 ## Phase 7 batch A: component assemblies
 
 Release build, same machine, 7 samples per case; "before" is the code at the start of batch A, "after" its end. The
-scene rows are debug-build timings from the app itself (`perf.scene_ms` in the MCP `state`, `tests/mcp_phase7a.sh`,
+scene rows are debug-build timings from the app itself (`perf.scene_ms` in the MCP `state`, `tests/app/mcp_phase7a.sh`,
 100 components), one sample each.
 
 | Case | N | Before ms | After ms | Speed-up |
@@ -50,7 +50,7 @@ Phase 3 rows re-run after batch A: 59.982 / 6.889 / 545.779 ms (before 59.179 / 
 Release build, same machine, 7 samples per case; "before" is the code at the start of batch B, "after" its end
 (`target/bench_7b_before.txt`, `target/bench_7b_after.txt`). The app rows are debug-build timings from the app
 itself: `perf.frame_ms` in the MCP `state`, the longest frame since the previous `state` read
-(`tests/mcp_phase7b.sh`), one sample each. Cut-offs: a click that holds the UI thread for 100 ms or more (release)
+(`tests/app/mcp_phase7b.sh`), one sample each. Cut-offs: a click that holds the UI thread for 100 ms or more (release)
 moves off it; work done every frame stays under 16 ms; a cold open stays under 1 s.
 
 | Case | N | Before ms | After ms | Speed-up |

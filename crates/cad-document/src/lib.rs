@@ -1,60 +1,23 @@
-pub mod block;
-pub mod bom;
-pub mod component;
-pub mod constraints;
-mod dimlink;
+mod analysis;
+mod assembly;
 pub mod document;
-pub mod drawing;
-pub mod feature;
-pub mod fea_mesh;
+mod drafting;
+mod features;
 pub mod file;
-mod group;
 pub mod history;
-pub mod joint;
-pub mod joint_loop;
-pub mod linetype;
-pub mod mass;
-pub mod motion;
-mod openings;
-pub mod paper;
-pub mod part;
-pub mod rebuild;
-mod rebuild_blend;
-mod rebuild_draft;
-mod rebuild_pattern;
-mod rebuild_shell;
-mod rebuild_sweep;
-mod rebuild_walls;
-mod refs;
 pub mod samples;
-pub mod sheet;
-pub mod sketch;
-pub mod study;
+mod sheets;
 pub mod units;
-pub mod validation;
+
+// The folders are private: each public module keeps its path at the crate root.
+pub use analysis::{fea_mesh, mass, study, validation};
+pub use assembly::{bom, component, joint, joint_loop, motion};
+pub use drafting::{block, constraints, linetype, sketch};
+pub use features::{feature, part, rebuild};
+pub use sheets::{drawing, paper, sheet};
 
 #[cfg(test)]
-mod construction_tests;
-#[cfg(test)]
-mod constraint_tests;
-#[cfg(test)]
-mod constraint_expr_tests;
-#[cfg(test)]
-mod dimlink_tests;
-#[cfg(test)]
 mod document_tests;
-#[cfg(test)]
-mod group_tests;
-#[cfg(test)]
-mod hatch_tests;
-#[cfg(test)]
-mod part_feature_tests;
-#[cfg(test)]
-mod pattern_feature_tests;
-#[cfg(test)]
-mod shell_feature_tests;
-#[cfg(test)]
-mod sweep_feature_tests;
 
 pub use cad_constraints::{Constraint, PointKind, PointRef, Solution, SolveError, Status};
 pub use cad_modeler::{Body, BodyEdge, Bvh, BoolOp, Convexity, EdgeGeom, Plane3, Surface, ray_triangle};
@@ -78,7 +41,7 @@ pub use mass::{MassReport, MassRow};
 pub use motion::{Collision, MAX_STEPS, Motion, MotionStudy};
 pub use component::{Component, ComponentId, mm};
 pub use part::{HoleType, PartDef};
-pub use refs::{FaceKey, FaceRef, edge_keys};
+pub use features::refs::{FaceKey, FaceRef, edge_keys};
 pub use rebuild::{FeatureState, RebuildResult, Rebuilder, panic_message};
 pub use sketch::{BasePlane, Level, PlaneDef, Sketch, SketchId, SketchPlanes};
 pub use units::{Settings, Units};

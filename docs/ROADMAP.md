@@ -81,8 +81,8 @@ Still open from the brief's 2D scope:
 7. Speed of ellipse and spline snapping (about 2000 segments per ellipse on every mouse move; not measured)
 
 ## Phase 3: Geometry and parametric modeling (done; deferred items listed below)
-Kernel decisions, both from measured spikes: truck rejected (`docs/KERNEL_EVAL.md`), own B-Rep kernel;
-`manifold-rust` chosen for booleans (`docs/BOOLEAN_EVAL.md`).
+Kernel decisions, both from measured spikes: truck rejected (`docs/evaluations/KERNEL_EVAL.md`), own B-Rep kernel;
+`manifold-rust` chosen for booleans (`docs/evaluations/BOOLEAN_EVAL.md`).
 
 Done (unit-tested; the plate-with-hole flow checked in the running app through MCP):
 - [x] `cad-params`: parameter expressions with units, functions, conditionals, dependency order, cycle detection
@@ -306,7 +306,7 @@ Limits of batch E:
 - A plugin built for another project file format version is refused (rebuild it after a format change).
 
 Done (batch F):
-- [x] User guide: docs/USER_GUIDE.md, organised by task, with screenshots made by `tests/mcp_docs_shots.sh`
+- [x] User guide: docs/USER_GUIDE.md, organised by task, with screenshots made by `tests/app/mcp_docs_shots.sh`
 - [x] README rewritten; CHANGELOG.md from 0.1.0 to 0.2.0
 - [x] Version 0.2.0; CI runs `cargo clippy --workspace --all-targets -- -D warnings` before the tests
 - [x] Release build checked locally; the `v0.2.0` tag push, which builds the release archives, is left to the user
@@ -447,7 +447,7 @@ Planned:
 The roadmap ended with Phase 7; Phase 8 takes the 2D drafting items below. Everything below was deferred by a phase ("Phase 7", "later") or ruled out, and is not done. The lines in the phases above stay as they were written; this list is the current state.
 
 Kernel and exact geometry:
-- A NURBS kernel: NURBS curves and surfaces, exact booleans and surface-surface intersection; the kernel stays a mesh-boolean B-Rep by measured choice (docs/KERNEL_EVAL.md, docs/BOOLEAN_EVAL.md) (Phase 3, won't do)
+- A NURBS kernel: NURBS curves and surfaces, exact booleans and surface-surface intersection; the kernel stays a mesh-boolean B-Rep by measured choice (docs/evaluations/KERNEL_EVAL.md, docs/evaluations/BOOLEAN_EVAL.md) (Phase 3, won't do)
 - Trimmed faces and analytic curves for tori and cylinder-cylinder intersections (Phase 3, won't do)
 - References (topological naming) for shell faces and for faces that tilt, split or merge (Phase 3, Phase 5, won't do)
 - Corner blending where filleted edges meet, fillets on other edge types, drafts next to curved faces (Phase 3, Phase 5, won't do)
