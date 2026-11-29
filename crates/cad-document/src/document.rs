@@ -1,8 +1,8 @@
-use crate::component::{Component, ComponentId};
-use crate::joint::{ExplodeStep, Joint, JointId};
-use crate::linetype::LineType;
-use crate::feature::{Feature, FeatureId};
-use crate::sketch::{Sketch, SketchId, default_sketches, first_sketch_id};
+use crate::assembly::component::{Component, ComponentId};
+use crate::assembly::joint::{ExplodeStep, Joint, JointId};
+use crate::drafting::linetype::LineType;
+use crate::features::feature::{Feature, FeatureId};
+use crate::drafting::sketch::{Sketch, SketchId, default_sketches, first_sketch_id};
 use crate::units::Settings;
 use cad_constraints::{Constraint, PointRef, SolveError};
 use cad_geometry::{GeomError, Shape, Tolerance};
@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 pub type EntityId = u64;
 pub type LayerId = u32;
 pub type ConstraintId = u64;
-pub use crate::sketch::FORMAT_VERSION;
+pub use crate::drafting::sketch::FORMAT_VERSION;
 
 pub const MIN_LINE_WEIGHT: f64 = 0.05;
 pub const MAX_LINE_WEIGHT: f64 = 2.0;
@@ -162,16 +162,16 @@ pub struct Document {
     #[serde(default)]
     pub(crate) explode: Vec<ExplodeStep>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) studies: Vec<crate::study::Study>,
-    /// Block definitions by id (`crate::block`). Version 30.
+    pub(crate) studies: Vec<crate::analysis::study::Study>,
+    /// Block definitions by id (`crate::drafting::block`). Version 30.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub(crate) blocks: BTreeMap<crate::block::BlockId, crate::block::BlockDef>,
-    /// Paper-space layouts by id (`crate::paper`). Version 30.
+    pub(crate) blocks: BTreeMap<crate::drafting::block::BlockId, crate::drafting::block::BlockDef>,
+    /// Paper-space layouts by id (`crate::sheets::paper`). Version 30.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub(crate) layouts: BTreeMap<crate::paper::LayoutId, crate::paper::Layout>,
-    /// Spreadsheet cells by address (`crate::sheet`). Version 30.
+    pub(crate) layouts: BTreeMap<crate::sheets::paper::LayoutId, crate::sheets::paper::Layout>,
+    /// Spreadsheet cells by address (`crate::sheets::sheet`). Version 30.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub(crate) sheet: BTreeMap<String, crate::sheet::Cell>,
+    pub(crate) sheet: BTreeMap<String, crate::sheets::sheet::Cell>,
     #[serde(skip)]
     pub(crate) revision: u64,
 }
@@ -189,16 +189,16 @@ pub enum Command {
     SetLayer(Layer),
     SetEntityLayer { id: EntityId, layer: LayerId },
     SetConstruction { id: EntityId, on: bool },
-    /// Block definitions (`crate::block`); a block that inserts still use cannot be removed. Version 30.
-    AddBlock(crate::block::BlockDef),
-    RemoveBlock(crate::block::BlockId),
-    SetBlock(crate::block::BlockDef),
-    /// Paper-space layouts (`crate::paper`). Version 30.
-    AddLayout(crate::paper::Layout),
+    /// Block definitions (`crate::drafting::block`); a block that inserts still use cannot be removed. Version 30.
+    AddBlock(crate::drafting::block::BlockDef),
+    RemoveBlock(crate::drafting::block::BlockId),
+    SetBlock(crate::drafting::block::BlockDef),
+    /// Paper-space layouts (`crate::sheets::paper`). Version 30.
+    AddLayout(crate::sheets::paper::Layout),
     /// A spreadsheet cell; None empties it. Aliases reach the parameters through `Document::set_cells`. Version 30.
-    SetCell { at: String, cell: Option<crate::sheet::Cell> },
-    RemoveLayout(crate::paper::LayoutId),
-    SetLayout(crate::paper::Layout),
+    SetCell { at: String, cell: Option<crate::sheets::sheet::Cell> },
+    RemoveLayout(crate::sheets::paper::LayoutId),
+    SetLayout(crate::sheets::paper::Layout),
     /// Draw order and model-space width of an entity (`Entity::order`, `Entity::width`). Version 30.
     SetOrder { id: EntityId, order: i32 },
     SetWidth { id: EntityId, width: f64 },
@@ -240,7 +240,7 @@ pub enum Command {
     /// Replaces the whole list of exploded-view steps.
     SetExplode(Vec<ExplodeStep>),
     /// Replaces the whole list of static studies.
-    SetStudies(Vec<crate::study::Study>),
+    SetStudies(Vec<crate::analysis::study::Study>),
 }
 
 /// The ids the document hands out next, per kind (ids below them may be taken). A plugin numbers its new objects from
@@ -288,11 +288,11 @@ pub enum DocError {
     #[error("width must be at least 0")]
     BadWidth,
     #[error("block {0} not found")]
-    BlockNotFound(crate::block::BlockId),
+    BlockNotFound(crate::drafting::block::BlockId),
     #[error("block {0} already exists")]
-    BlockExists(crate::block::BlockId),
+    BlockExists(crate::drafting::block::BlockId),
     #[error("block {0} is still inserted")]
-    BlockInUse(crate::block::BlockId),
+    BlockInUse(crate::drafting::block::BlockId),
     #[error("block: {0}")]
     BadBlock(&'static str),
     #[error("layout: {0}")]
@@ -452,7 +452,7 @@ impl Document {
         }
     }
 
-    fn check_block(&self, def: &crate::block::BlockDef, tol: &Tolerance) -> Result<(), DocError> {
+    fn check_block(&self, def: &crate::drafting::block::BlockDef, tol: &Tolerance) -> Result<(), DocError> {
         if def.name.trim().is_empty() {
             return Err(DocError::BadBlock("the name is empty"));
         }
@@ -607,7 +607,7 @@ impl Document {
                 Command::SetBlock(std::mem::replace(slot, def))
             }
             Command::SetCell { at, cell } => {
-                if crate::sheet::parse_addr(&at).is_none() {
+                if crate::sheets::sheet::parse_addr(&at).is_none() {
                     return Err(DocError::BadCell(at));
                 }
                 self.apply_cell(at, cell)

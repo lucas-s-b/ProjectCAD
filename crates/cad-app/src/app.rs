@@ -1,8 +1,10 @@
-use crate::camera::{Camera2D, OrbitCamera};
+use crate::scene::camera::{Camera2D, OrbitCamera};
 use crate::mcp::{self, bridge::Bridge};
-use crate::rebuild_worker::RebuildWorker;
-use crate::settings::Dock;
-use crate::{panels, view2d, view3d};
+use crate::modeling::rebuild_worker::RebuildWorker;
+use crate::config::settings::Dock;
+use crate::drafting::view2d;
+use crate::scene::view3d;
+use crate::ui::panels;
 use cad_document::{Check, ExplodeStep, Joint, JointId, Component, ComponentId, Plane3, Command, ConstraintId, Document, Entity, EntityId, History, LayerId, BodyOp, Feature, FeatureId, PointRef, RebuildResult, RevolveAxis, SketchId, BasePlane, Target};
 use cad_geometry::snap::Snap;
 use cad_geometry::{DVec2, DVec3, HatchPattern, Opening, OpeningKind, Roof, RoofKind, Shape, Wall, WallAlign};
@@ -228,7 +230,7 @@ pub struct CadApp {
     /// Model-space width of new polylines (Polyline tool), mm.
     pub pline_width: f64,
     /// The hot grip of the Select tool (`grips`), None while no grip is hot.
-    pub grip: Option<crate::grips::HotGrip>,
+    pub grip: Option<crate::drafting::grips::HotGrip>,
     /// The block the Insert block tool places, and its scale.
     pub block_choice: Option<cad_document::BlockId>,
     pub block_scale: f64,
@@ -283,7 +285,7 @@ pub struct CadApp {
     pub constraint_cache: Option<(u64, Option<String>)>,
     pub side_tab: SideTab,
     /// The ribbon tab shown under the menu bar.
-    pub ribbon: crate::toolbar::RibbonTab,
+    pub ribbon: crate::ui::toolbar::RibbonTab,
     /// The Output panel's lines: seconds since start and the status message, and its filter text.
     pub log: Vec<(f64, String)>,
     pub log_filter: String,
@@ -318,7 +320,7 @@ pub struct CadApp {
     pub shell_thickness: String,
     /// Angle of new drafts.
     pub draft_angle: String,
-    pub pick_edges: Option<crate::edge_pick::EdgePick>,
+    pub pick_edges: Option<crate::modeling::edge_pick::EdgePick>,
     pub blend_size: String,
     /// Which part "Add part" makes: an index into `PartDef::defaults()`.
     pub part_choice: usize,
@@ -341,7 +343,7 @@ pub struct CadApp {
     pub joint_sel: Option<JointId>,
     pub joint_edit: Option<Joint>,
     /// The joint value being dragged in the joint editor (display only until released).
-    pub joint_drag: Option<crate::assembly_joints::JointDrag>,
+    pub joint_drag: Option<crate::assembly::assembly_joints::JointDrag>,
     /// Exploded view: shown when on, at `explode` (0 assembled .. 1 fully exploded), with trail lines when asked.
     pub explode_on: bool,
     pub explode: f64,
@@ -360,7 +362,7 @@ pub struct CadApp {
     pub mesh_size: String,
     pub mesh_body: FeatureId,
     /// The last analysis mesh and the document revision it ran on (see `mesh_result`).
-    pub fea_mesh: Option<(u64, crate::mesh_panel::MeshRun)>,
+    pub fea_mesh: Option<(u64, crate::analysis::mesh_panel::MeshRun)>,
     /// Draw the analysis mesh in 3D, as boundary faces with edges or as shrunken elements.
     pub show_mesh: bool,
     pub mesh_shrink: bool,
@@ -387,13 +389,13 @@ pub struct CadApp {
     pub motion_study: cad_document::MotionStudy,
     pub motion_check: bool,
     /// The last motion study and the document revision it ran on (see `motion_result`).
-    pub motion: Option<(u64, crate::motion_panel::StudyRun)>,
+    pub motion: Option<(u64, crate::assembly::motion_panel::StudyRun)>,
     /// Playback: the shown sample, whether it advances by itself, and the time (s) of the last advance.
     pub motion_step: usize,
     pub motion_play: bool,
     pub motion_clock: f64,
     /// The analysis running off the UI thread (see `analysis_worker`).
-    pub jobs: crate::analysis_worker::Jobs,
+    pub jobs: crate::analysis::analysis_worker::Jobs,
     pub worker: RebuildWorker,
     /// Document revision last sent to the worker.
     pub requested: Option<u64>,
@@ -407,7 +409,7 @@ pub struct CadApp {
     /// Body edge selected in the 3D view, for its measurements.
     pub edge_sel: Option<(FeatureId, cad_document::BodyEdge)>,
     /// Gizmo drag in progress in the 3D view.
-    pub gizmo: Option<crate::gizmo::GizmoDrag>,
+    pub gizmo: Option<crate::scene::gizmo::GizmoDrag>,
     /// Gizmo screen points of the last frame; used for hit tests.
     pub gizmo_screen: Option<[egui::Pos2; 4]>,
     /// Screen points of the rotate rings of the last frame (X, Y, Z); used for hit tests.
@@ -422,17 +424,17 @@ pub struct CadApp {
     /// The last key handed out in `scene_meshes`; keys are never reused.
     pub mesh_key: u64,
     /// Named widgets of the last complete frame.
-    pub widgets: Vec<crate::widgets::WidgetHit>,
+    pub widgets: Vec<crate::ui::widgets::WidgetHit>,
     /// Theme, accent and panel layout (`settings.rs`); not part of the document or its undo history.
-    pub settings: crate::settings::Settings,
+    pub settings: crate::config::settings::Settings,
     /// The settings as last written or read, so only changes are written.
-    pub settings_saved: crate::settings::Settings,
+    pub settings_saved: crate::config::settings::Settings,
     /// The settings file; None in MCP mode without `CAD_SETTINGS`.
     pub settings_path: Option<std::path::PathBuf>,
     /// The theme and accent the egui visuals were last set from.
-    pub theme_applied: Option<crate::settings::Applied>,
+    pub theme_applied: Option<crate::config::settings::Applied>,
     /// The language `i18n` and the fonts were last set to.
-    pub lang_applied: Option<crate::i18n::Language>,
+    pub lang_applied: Option<crate::ui::i18n::Language>,
     /// The tutorial window's current step while it is open (`tutorial.rs`).
     pub tutorial: Option<usize>,
     /// Bumped by "Reset layout" so egui forgets the slots' dragged sizes (part of the panel ids).
@@ -446,23 +448,23 @@ pub struct CadApp {
     /// The plugin started from the Plugins menu while it runs (one at a time).
     pub plugin: Option<crate::plugins::Running>,
     /// The open command search (Ctrl+K), see `palette.rs`.
-    pub palette: Option<crate::palette::Palette>,
+    pub palette: Option<crate::ui::palette::Palette>,
     /// The chosen search result being clicked, one step per frame.
-    pub palette_click: Option<crate::palette::PaletteClick>,
+    pub palette_click: Option<crate::ui::palette::PaletteClick>,
     /// The Grab / Rotate / Scale modal in progress (`transform.rs`).
-    pub modal: Option<crate::transform::Modal>,
+    pub modal: Option<crate::scene::transform::Modal>,
     /// The camera glide in progress (`navigation.rs`).
-    pub glide: Option<crate::navigation::Glide>,
+    pub glide: Option<crate::scene::navigation::Glide>,
     /// The Settings window: open, its page, the action waiting for a key press (and the chord slot it replaces:
     /// None adds one), and the filter of the Controls page.
     pub settings_open: bool,
-    pub settings_page: crate::settings_window::Page,
-    pub rebind: Option<(crate::keymap::Action, Option<usize>)>,
+    pub settings_page: crate::config::settings_window::Page,
+    pub rebind: Option<(crate::config::keymap::Action, Option<usize>)>,
     pub controls_filter: String,
     /// Toolbar and side panels hidden (Toggle panels).
     pub focus_mode: bool,
     /// Which handles the 3D gizmo shows.
-    pub gizmo_mode: crate::gizmo::GizmoMode,
+    pub gizmo_mode: crate::scene::gizmo::GizmoMode,
     /// When the project was last autosaved (or the app started).
     pub autosaved: std::time::Instant,
     /// Smoothed frame time for the status bar, ms.
@@ -476,11 +478,11 @@ pub struct CadApp {
 impl CadApp {
     pub fn new(cc: &eframe::CreationContext<'_>, mcp: bool) -> Self {
         view3d::init_renderer(cc);
-        let settings_path = crate::settings::path(mcp);
-        let (settings, warning) = match settings_path.as_deref().map(crate::settings::load) {
+        let settings_path = crate::config::settings::path(mcp);
+        let (settings, warning) = match settings_path.as_deref().map(crate::config::settings::load) {
             Some(Ok(s)) => (s, None),
-            Some(Err(err)) => (crate::settings::Settings::default(), Some(err)),
-            None => (crate::settings::Settings::default(), None),
+            Some(Err(err)) => (crate::config::settings::Settings::default(), Some(err)),
+            None => (crate::config::settings::Settings::default(), None),
         };
         let plugins_dir = crate::plugins::dir(settings_path.as_deref());
         let (plugins, plugin_errors) = plugins_dir.as_deref().map(crate::plugins::scan).unwrap_or_default();
@@ -562,7 +564,7 @@ impl CadApp {
             constraint_edit: None,
             constraint_cache: None,
             side_tab: SideTab::Sketch,
-            ribbon: crate::toolbar::RibbonTab::Home,
+            ribbon: crate::ui::toolbar::RibbonTab::Home,
             log: Vec::new(),
             log_filter: String::new(),
             explorer_filter: String::new(),
@@ -715,14 +717,14 @@ impl CadApp {
     /// Cancels a job whose document has changed, then hands a finished job's output to its panel, which stores it
     /// under the current revision (equal to the job's, since a stale job was just dropped).
     pub fn poll_jobs(&mut self) {
-        use crate::analysis_worker::JobOutput;
+        use crate::analysis::analysis_worker::JobOutput;
         self.jobs.drop_stale(self.doc.revision());
         let Some((kind, out)) = self.jobs.poll() else { return };
         match out {
             Err(msg) => self.status = format!("{}: internal error: {msg}", kind.name()),
-            Ok(JobOutput::Study(r)) => crate::study_panel::finish(self, r),
-            Ok(JobOutput::Motion(r)) => crate::motion_panel::finish(self, r),
-            Ok(JobOutput::Check(r)) => crate::assembly_check::finish(self, r),
+            Ok(JobOutput::Study(r)) => crate::analysis::study_panel::finish(self, r),
+            Ok(JobOutput::Motion(r)) => crate::assembly::motion_panel::finish(self, r),
+            Ok(JobOutput::Check(r)) => crate::assembly::assembly_check::finish(self, r),
             Ok(JobOutput::Validation(ms, rows)) => self.validation = Some((ms, rows)),
         }
     }
@@ -757,12 +759,12 @@ impl CadApp {
     }
 
     /// The last motion study while the document is unchanged since it ran; any edit, undo or redo drops it.
-    pub fn motion_result(&self) -> Option<&crate::motion_panel::StudyRun> {
+    pub fn motion_result(&self) -> Option<&crate::assembly::motion_panel::StudyRun> {
         self.motion.as_ref().filter(|(rev, _)| *rev == self.doc.revision()).map(|(_, m)| m)
     }
 
     /// The last analysis mesh while the document is unchanged since it ran; any edit, undo or redo drops it.
-    pub fn mesh_result(&self) -> Option<&crate::mesh_panel::MeshRun> {
+    pub fn mesh_result(&self) -> Option<&crate::analysis::mesh_panel::MeshRun> {
         self.fea_mesh.as_ref().filter(|(rev, _)| *rev == self.doc.revision()).map(|(_, m)| m)
     }
 
@@ -922,8 +924,8 @@ impl CadApp {
             s.translate(g.delta());
             return s;
         }
-        if self.modal.as_ref().is_some_and(|m| !matches!(m.target, crate::transform::Target::Component(_))) && self.selection.contains(&e.id) {
-            return crate::transform::preview(self, &e.shape);
+        if self.modal.as_ref().is_some_and(|m| !matches!(m.target, crate::scene::transform::Target::Component(_))) && self.selection.contains(&e.id) {
+            return crate::scene::transform::preview(self, &e.shape);
         }
         e.shape.clone()
     }
@@ -971,7 +973,7 @@ impl CadApp {
 
     /// Fits the active view to everything, gliding when camera transitions are on.
     pub fn fit_active(&mut self) {
-        crate::navigation::glide(self, |app| match app.view {
+        crate::scene::navigation::glide(self, |app| match app.view {
             ViewMode::TwoD => app.fit_sketch(),
             ViewMode::ThreeD => {
                 let (lo, hi) = app.scene_bounds();
@@ -986,14 +988,14 @@ impl eframe::App for CadApp {
         if let Some(b) = &mut self.mcp {
             b.feed(raw);
         }
-        crate::palette::feed(self, ctx, raw);
+        crate::ui::palette::feed(self, ctx, raw);
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let frame_start = std::time::Instant::now();
         let ctx = ui.ctx().clone();
-        self.widgets = crate::widgets::begin_frame(&ctx);
-        crate::settings::sync(self, &ctx);
+        self.widgets = crate::ui::widgets::begin_frame(&ctx);
+        crate::config::settings::sync(self, &ctx);
         if let Some(mut b) = self.mcp.take() {
             b.poll(self, &ctx);
             self.mcp = Some(b);
@@ -1015,30 +1017,30 @@ impl eframe::App for CadApp {
         }
         self.sync_model();
         self.poll_jobs();
-        crate::navigation::tick(self, &ctx);
+        crate::scene::navigation::tick(self, &ctx);
         panels::autosave(self);
-        crate::settings_window::capture(self, &ctx);
+        crate::config::settings_window::capture(self, &ctx);
         panels::shortcuts(self, &ctx);
         panels::menu_bar(self, ui);
         if !self.focus_mode {
-            crate::toolbar::toolbar(self, ui);
+            crate::ui::toolbar::toolbar(self, ui);
             panels::side_panels(self, ui, &Dock::ALL[..2]);
-            crate::explorer::explorer(self, ui);
+            crate::ui::explorer::explorer(self, ui);
         }
         panels::status_bar(self, ui);
         if !self.focus_mode {
             panels::side_panels(self, ui, &Dock::ALL[2..]);
-            crate::explorer::output(self, ui);
+            crate::ui::explorer::output(self, ui);
         }
-        crate::explorer::doc_tabs(self, ui);
+        crate::ui::explorer::doc_tabs(self, ui);
         panels::confirm_dialog(self, &ctx);
-        crate::settings_window::show(self, &ctx);
-        crate::tutorial::show(self, &ctx);
-        crate::palette::show(self, &ctx);
+        crate::config::settings_window::show(self, &ctx);
+        crate::ui::tutorial::show(self, &ctx);
+        crate::ui::palette::show(self, &ctx);
         panels::update_title(self, &ctx);
         egui::CentralPanel::default().show(ui, |ui| match (self.paper, self.view) {
-            _ if self.sheet_open => crate::sheet_view::show(self, ui),
-            (Some(id), _) => crate::paper_view::show(self, ui, id),
+            _ if self.sheet_open => crate::sheets::sheet_view::show(self, ui),
+            (Some(id), _) => crate::sheets::paper_view::show(self, ui, id),
             (None, ViewMode::TwoD) => view2d::show(self, ui),
             (None, ViewMode::ThreeD) => view3d::show(self, ui),
         });

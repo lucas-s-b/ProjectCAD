@@ -14,8 +14,8 @@ subsystem is first built (rule 7 of the brief).
 | Math | glam (`DVec*` f64 for geometry, f32 for GPU) | nalgebra | Small, SIMD, plain types. nalgebra (or faer) is added only where general linear algebra is needed (constraint solver, FEA). | Phase 1 |
 | Serialization | serde + serde_json | bincode, rkyv, postcard | Human-readable, diffable, easy to version and migrate while the model changes fast. Binary formats are evaluated for mesh caches after file-load profiling (re-verify; bincode maintenance status is doubtful). | Phase 1 |
 | File dialogs | rfd | native per-OS code | Pure Rust on Windows; uses the XDG portal on Linux (no GTK needed). | Phase 1 |
-| B-Rep kernel | Own: `cad-topology`, `cad-modeler` | truck, Fornjot, opencascade-rs | truck measured and rejected: C build through `vtkio`, booleans fail on coplanar and touching faces, no fillet (`docs/KERNEL_EVAL.md`). opencascade-rs is C++. | Phase 3 |
-| Booleans | `manifold-rust` on the tessellation, face ids kept | boolmesh, csgrs, baby_shark, truck-shapeops | Passed all 11 measured cases with closed meshes; Apache-2.0; no C (`docs/BOOLEAN_EVAL.md`). boolmesh is the fallback. | Phase 3 |
+| B-Rep kernel | Own: `cad-topology`, `cad-modeler` | truck, Fornjot, opencascade-rs | truck measured and rejected: C build through `vtkio`, booleans fail on coplanar and touching faces, no fillet (`docs/evaluations/KERNEL_EVAL.md`). opencascade-rs is C++. | Phase 3 |
+| Booleans | `manifold-rust` on the tessellation, face ids kept | boolmesh, csgrs, baby_shark, truck-shapeops | Passed all 11 measured cases with closed meshes; Apache-2.0; no C (`docs/evaluations/BOOLEAN_EVAL.md`). boolmesh is the fallback. | Phase 3 |
 | Polygon triangulation | `earcutr` | own ear clipping | Small, pure Rust port of a well-tested algorithm. | Phase 3 |
 | Robust predicates | `robust` crate (Shewchuk port) | own implementation | Pure Rust, proven algorithm. | Phase 3 |
 | Constraint solver | Own Levenberg-Marquardt on faer sparse normal equations (`cad-constraints`) | ezpz (KittyCAD) | ezpz exists (MIT, crate `kcl-ezpz`, 0.2.x) but is pre-1.0 and built around the KCL data model; we need degrees-of-freedom and redundancy reports over our own shapes. Not benchmarked against ours (re-verify). Sparse numeric Jacobian, sparse Cholesky (faer); rank from dense pivoted QR. | Phase 2 |
@@ -29,7 +29,7 @@ nothing for the Windows target. Licenses are listed with `cargo tree --format "{
 
 Debug builds: the workspace `Cargo.toml` sets `[profile.dev.package."*"] opt-level = 2`, so the dependencies (manifold
 booleans, parry, faer) are optimized in debug builds while the workspace crates still compile fast. The `cad-mech` tests
-with modelled threads went from 51 s to 3.7 s and `tests/mcp_phase5e.sh` passes in about 85 s.
+with modelled threads went from 51 s to 3.7 s and `tests/modeling/mcp_phase5e.sh` passes in about 85 s.
 
 ## 2. Crates and dependency direction
 
@@ -45,12 +45,12 @@ cad-app ──► cad-document ──► cad-constraints ──► cad-geometry 
 ```
 
 - `cad-geometry`: shapes, tolerance, validation, tessellation, picking math. No UI, no GPU.
-- `cad-document`: entities, commands, undo/redo history, native file format.
+- `cad-document`: entities, commands, undo/redo history, native file format. The document, history and file modules sit at the root of `src`; the rest is in `drafting`, `features` (with the rebuild), `assembly`, `analysis` and `sheets`. These folders are private: `lib.rs` re-exports each public module at the crate root, so other crates write `cad_document::paper`, not `cad_document::sheets::paper`.
 - `cad-arch` (Phase 4): wall joins, plan outlines with opening gaps, wall solids with opening cuts, door and window symbols, room areas, floor slab, roof and stair solids, IFC classes on a level. Works on shapes, not on the document; `cad-document` (rebuild) and `cad-app` (plan drawing) depend on it.
 - `cad-mech` (Phase 5): part generators (involute spur gear, stepped shaft, helical spring, ISO 4017 screw, ISO 4032 nut with cosmetic or modelled threads, ISO 15 deep groove ball bearing) as solids from evaluated parameters, their designations and threads. Works on numbers, not on the document; `cad-document` (part features) depends on it. It also holds the material density table for BOM masses; joint frame math (batch C) and the interference and clearance check (batch D) live here too. BOM rows are built in `cad-document`, because they read feature names and component metadata.
 - `cad-analysis` (Phase 6): accuracy labels and mass properties of meshes (batch A); later kinematics helpers, the tetrahedral mesher and the FEA solver. Works on meshes and numbers, not on the document; `cad-document` builds the reports.
 - `cad-renderer`: wgpu pipelines and WGSL. Knows only vertices and matrices; it does not depend on the kernel.
-- `cad-app`: egui UI, cameras, tools, viewports.
+- `cad-app`: egui UI, cameras, tools, viewports. `app*.rs` (the app state), `plugins.rs` and `mcp/` sit at the root of `src`; the rest is in `drafting` (the 2D view), `scene` (the 3D view), `modeling`, `assembly`, `analysis`, `sheets`, `ui` (the window around the views) and `config`. Each `mod.rs` says what its folder holds; a `_tests.rs` file stays beside the module it tests.
 - `cad-import-export` (added in Phase 2): `to_svg` and `to_dxf`. Depends on `cad-document` and `cad-geometry`;
   `cad-app` depends on it. The `dxf` and `roxmltree` crates are test-only dependencies used to read the output back.
 
@@ -130,7 +130,7 @@ FEA solvers; hidden-line removal. DWG has no acceptable pure-Rust path and stays
 `cad-app --mcp` runs the normal GUI and also serves the Model Context Protocol on stdin/stdout
 (`crates/cad-app/src/mcp/`). A client can drive the real application without operating-system input.
 `--background` opens the window off-screen with no taskbar button, so test runs do not cover the user's screen;
-it still renders (a minimized window would not). The `tests/mcp_*.sh` scripts and `.mcp.json` pass it;
+it still renders (a minimized window would not). The `tests/*/mcp_*.sh` scripts and `.mcp.json` pass it;
 set `CAD_MCP_SHOW=1` to watch a run.
 
 - `click`, `drag`, `scroll`, `key`, `type_text` inject events into egui (`App::raw_input_hook`). Positions are
@@ -140,11 +140,11 @@ set `CAD_MCP_SHOW=1` to watch a run.
 - `new_project`, `open_project`, `save_project` replace the native file dialogs, which are disabled in this mode.
 
 The protocol is hand-written JSON-RPC over newline-delimited JSON; no async runtime and no MCP library.
-`.mcp.json` registers the debug build as the `projectcad` server. `tests/mcp_smoke.sh` is the end-to-end test.
+`.mcp.json` registers the debug build as the `projectcad` server. `tests/app/mcp_smoke.sh` is the end-to-end test.
 The window must not be minimized, or requests time out after 30 s. In this mode the window ignores the real
 mouse and keyboard: only MCP input reaches it, so a person moving the mouse over it cannot disturb a test.
 
-Widgets are registered by name every frame (`crates/cad-app/src/widgets.rs`): buttons, labels and checkboxes by
+Widgets are registered by name every frame (`crates/cad-app/src/ui/widgets.rs`): buttons, labels and checkboxes by
 their text, fields and combo boxes by their caption, repeated rows by occurrence index. `click_widget` and
 `set_text` use these names and scroll a widget into view first; `widgets` lists them. Test scripts use names for
 all UI clicks, so adding rows does not break them. Picks inside the 3D viewport still use pixel positions.
@@ -230,5 +230,5 @@ all UI clicks, so adding rows does not break them. Picks inside the 3D viewport 
 - Exchange formats (batch C): `cad_import_export::Scene` (each solid once, placed by items) feeds glTF (.glb: node 0 turns Z up into Y up, positions and translations in metres, one vertex per corner, one grey material) and 3MF (stored zip written by hand with CRC-32; objects and build items with row-vector transforms, mm). IFC4 (`to_ifc`) reads the levels and the rebuild's wall, slab, roof and stair solids and room areas: storeys placed at their elevation under building and site, elements relative to their storey; walls, openings (`cad_arch::opening_box`), doors, windows, slabs and spaces as IfcExtrudedAreaSolid, roofs and stairs as IfcFacetedBrep; `Pset_X.Prop` metadata as property sets; GlobalIds from FNV-1a of document name and kind plus the id. STL and OBJ import become `FeatureKind::Mesh` (f32 points and index triangles in the project file, version 28), rebuilt by `Body::from_mesh` (closed and consistently oriented, Faceted faces split at 30 degree creases). STEP writes cones and spheres exactly: `TrimmedBody` fits circles on their edges itself, so `Body::edges` and the blends are unchanged.
 - Production UI (batch D): settings (`cad-app` module `settings`: theme, accent, layout) are a JSON file of the app, not of the project: `CAD_SETTINGS`, else `%APPDATA%\ProjectCAD\settings.json` or `~/.config/projectcad/settings.json`; MCP runs read only `CAD_SETTINGS`, so scripts start from the defaults. The Sketch, Model and Assembly panels dock to Left, Right or Bottom slots drawn with egui's `Panel` (no `egui_dock`: no release for egui 0.37 in the registry, and its dock area would replace the central view); the default layout is the old 240-point right panel. Command search (`palette`): Ctrl+K snapshots the named widgets of the last frame (the registry MCP reads), ranks them by a greedy fuzzy score and clicks the chosen one through egui events, scrolling it into view first. Gizmo: rings of radius 0.12 x the camera distance around the arrows of a free component; a ring drag measures the angle where the ray meets the ring plane, unwrapped per frame, snapped to 15 degrees with Shift. A component on a revolute or slider joint shows one handle about or along `Document::joint_axis`; its drag sets value = start value + angle or distance, shown with `Document::pose` and written with the free joints' solved values in one undo step (`assembly_joints::commit_joint_value`). MCP `state` adds `settings`, `palette`, `gizmo_rings` and `gizmo_joint`.
 - Plugin API (batch E): plugins are separate programs speaking the app's MCP (no ABI, no unsafe). `Command` derives serde (externally tagged JSON; its payloads are the project file's types, so the schema follows `FORMAT_VERSION`; commands are never saved, so the format stays 28). MCP `apply_commands` deserialises each command strictly (index in the error), takes at most 10 000, and runs them through `History::execute`: one undo step, rolled back whole on any error; the reply carries the feature count, `format_version`, `Document::next_ids` and the inverse step (`History::last_undo`); commands carry their own ids, numbered from `next`. Plugins menu (`cad-app` module `plugins`): manifests `plugins/<file>.json` (name, command, args, version) beside the settings file, read at startup and on "Reload plugins"; a click starts the program directly (no shell, `CAD_PLUGIN=1`, no console window) and `mcp::spawn_plugin` serves MCP over its pipes with the document tools only (`tools::plugin_allowed`); the MCP loop `serve` is generic over its streams; the stdio bridge holds state, screenshot and export replies while a plugin runs, a plugin's own bridge never waits. `cad-plugin-api`: `Client::spawn` (`cad-app --mcp --background`) or `Client::stdio`, one typed method per tool, `PluginError`, version check at connect; example `bolt_circle`. Security: plugins run as the user; never started by the app or from a project. MCP `state` adds `plugins`.
-- Documentation and release (batch F): docs/USER_GUIDE.md by task, screenshots only from `tests/mcp_docs_shots.sh` (`--background`; writes to `target/docs_shots` unless `SHOTS=docs/images`), README, CHANGELOG.md; version 0.2.0 (workspace version and every path dependency's `version`); CI adds `cargo clippy --workspace --all-targets -- -D warnings`; `release.yml` builds the archives when the user pushes tag `v0.2.0`. No code or file-format change.
+- Documentation and release (batch F): docs/USER_GUIDE.md by task, screenshots only from `tests/app/mcp_docs_shots.sh` (`--background`; writes to `target/docs_shots` unless `SHOTS=docs/images`), README, CHANGELOG.md; version 0.2.0 (workspace version and every path dependency's `version`); CI adds `cargo clippy --workspace --all-targets -- -D warnings`; `release.yml` builds the archives when the user pushes tag `v0.2.0`. No code or file-format change.
 - Phase plan: docs/ROADMAP.md; everything not done, in one list: its "Beyond the roadmap" section.
