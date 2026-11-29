@@ -76,6 +76,39 @@ pub fn checkbox(ui: &mut egui::Ui, value: &mut bool, label: &str) -> egui::Respo
     tag(ui, label, r)
 }
 
+/// A panel section heading with a fold arrow; returns false while the section is folded (draw nothing under it then).
+/// Open by default. The fold state is keyed by the English title, so it survives moving the panel to another dock.
+/// Named "Section <title>" for the MCP mode.
+pub fn section(ui: &mut egui::Ui, title: &str) -> bool {
+    fold_header(ui, title, egui::RichText::new(tr(title)).heading())
+}
+
+/// A smaller folding heading for a group of tools or buttons; see `section`.
+pub fn group(ui: &mut egui::Ui, title: &str) -> bool {
+    let text = egui::RichText::new(tr(title)).size(12.0).strong().color(ui.visuals().weak_text_color());
+    fold_header(ui, title, text)
+}
+
+fn fold_header(ui: &mut egui::Ui, title: &str, text: egui::RichText) -> bool {
+    use egui::collapsing_header::{CollapsingState, paint_default_icon};
+    let mut state = CollapsingState::load_with_default_open(ui.ctx(), egui::Id::unique(("section", title)), true);
+    let r = ui
+        .horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 2.0;
+            let arrow = state.show_toggle_button(ui, paint_default_icon);
+            let label = ui.add(egui::Label::new(text).sense(egui::Sense::click()).selectable(false));
+            if label.clicked() {
+                state.toggle(ui);
+            }
+            label.union(arrow)
+        })
+        .inner;
+    let open = state.is_open();
+    state.store(ui.ctx());
+    tag(ui, &format!("Section {title}"), r);
+    open
+}
+
 /// Returns the widgets of the frame that just ended and starts a new frame.
 pub fn begin_frame(ctx: &egui::Context) -> Vec<WidgetHit> {
     with(ctx, |r| std::mem::take(&mut r.hits))

@@ -1,7 +1,7 @@
 use crate::app::{CadApp, Tool};
 use crate::view2d::pick;
 use cad_document::{Command, EntityId};
-use cad_geometry::edit::{chamfer, extend, fillet, offset, split, trim};
+use cad_geometry::edit::{break_between, chamfer, extend, fillet, offset, split, trim};
 use cad_geometry::{DVec2, Shape};
 use eframe::egui::{self, Color32, PointerButton};
 
@@ -27,7 +27,8 @@ pub fn edit_tool(app: &mut CadApp, _ui: &egui::Ui, resp: &egui::Response, rect: 
 /// Commands for one click, or the error text for the status bar.
 fn run(app: &mut CadApp, world: DVec2, hit: Option<EntityId>) -> Result<Vec<Command>, String> {
     let err = |e: cad_geometry::GeomError| e.to_string();
-    let Some(id) = hit.or(app.op_target.map(|(id, _)| id).filter(|_| app.tool == Tool::Offset)) else {
+    // Offset's side and Break's second point may be clicked off the curve.
+    let Some(id) = hit.or(app.op_target.map(|(id, _)| id).filter(|_| matches!(app.tool, Tool::Offset | Tool::Break))) else {
         return Ok(vec![]);
     };
     let mut cmds = Vec::new();
@@ -60,7 +61,31 @@ fn run(app: &mut CadApp, world: DVec2, hit: Option<EntityId>) -> Result<Vec<Comm
                 cmds.push(Command::Add(app.new_entity(piece, layer)));
             }
         }
-        (Tool::Offset, None) | (Tool::Fillet, None) | (Tool::Chamfer, None) => {
+        (Tool::MatchLayer, _) => {
+            let Some(layer) = app.doc.get(id).map(|e| e.layer) else { return Ok(vec![]) };
+            let moved: Vec<EntityId> = app.selection.iter().copied().filter(|s| *s != id && app.doc.get(*s).is_some_and(|e| e.layer != layer)).collect();
+            if app.selection.is_empty() {
+                return Err("Select the entities first, then click one on the target layer".into());
+            }
+            let name = app.doc.layer(layer).map_or(String::new(), |l| l.name.clone());
+            let n = moved.len();
+            app.exec(moved.into_iter().map(|id| Command::SetEntityLayer { id, layer }).collect());
+            // After exec, which sets its own status.
+            app.status = format!("Moved {n} entities to layer {name}");
+        }
+        (Tool::Break, Some((first, p1))) => {
+            app.op_target = None;
+            let Some(e) = app.doc.get(first) else { return Ok(vec![]) };
+            let layer = e.layer;
+            let mut pieces = break_between(&e.shape, p1, world).map_err(err)?.into_iter();
+            if let Some(shape) = pieces.next() {
+                cmds.push(Command::SetShape { id: first, shape });
+            }
+            for piece in pieces {
+                cmds.push(Command::Add(app.new_entity(piece, layer)));
+            }
+        }
+        (Tool::Offset, None) | (Tool::Fillet, None) | (Tool::Chamfer, None) | (Tool::Break, None) => {
             if hit.is_some() {
                 app.op_target = Some((id, world));
             }
@@ -99,6 +124,9 @@ pub fn draw_hint(app: &CadApp, painter: &egui::Painter, rect: egui::Rect) {
     let text = match app.tool {
         Tool::Trim => "Click the part to remove",
         Tool::Split => "Click the curve where to cut it",
+        Tool::Break if app.op_target.is_none() => "Click the curve at the first break point",
+        Tool::Break => "Click the second break point",
+        Tool::MatchLayer => "Click an entity on the layer to move the selection to",
         Tool::Extend => "Click near the end to extend",
         Tool::Offset => "Click a curve, then the side",
         Tool::Fillet | Tool::Chamfer => "Click the first line, then the second",

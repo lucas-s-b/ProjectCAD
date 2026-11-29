@@ -9,7 +9,7 @@ fn square() -> Vec<DVec2> {
     vec![v2(0.0, 0.0), v2(10.0, 0.0), v2(10.0, 10.0), v2(0.0, 10.0)]
 }
 fn hatch(boundary: Vec<DVec2>, pattern: HatchPattern) -> Shape {
-    Shape::Hatch { boundary, angle: 0.0, spacing: 2.0, pattern }
+    Shape::Hatch { boundary, angle: 0.0, spacing: 2.0, pattern, holes: Vec::new() }
 }
 fn area(t: &[DVec2; 3]) -> f64 {
     ((t[1] - t[0]).perp_dot(t[2] - t[0]) / 2.0).abs()

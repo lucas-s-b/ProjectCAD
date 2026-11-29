@@ -2,7 +2,7 @@ use crate::*;
 use cad_geometry::{DVec2, Shape};
 
 fn add(id: EntityId, shape: Shape, construction: bool) -> Command {
-    Command::Add(Entity { id, name: format!("e{id}"), shape, layer: 0, sketch: 0, construction, group: None, meta: Default::default() })
+    Command::Add(Entity { id, name: format!("e{id}"), shape, layer: 0, sketch: 0, construction, group: None, meta: Default::default(), order: 0, width: 0.0 })
 }
 
 fn diagonal() -> Shape {

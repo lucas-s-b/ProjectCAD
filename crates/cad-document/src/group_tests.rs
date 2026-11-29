@@ -3,7 +3,7 @@ use cad_geometry::{DVec2, Shape};
 
 fn add(id: EntityId) -> Command {
     let shape = Shape::Circle { center: DVec2::new(id as f64, 0.0), radius: 1.0 };
-    Command::Add(Entity { id, name: format!("e{id}"), shape, layer: 0, sketch: 0, construction: false, group: None, meta: Default::default() })
+    Command::Add(Entity { id, name: format!("e{id}"), shape, layer: 0, sketch: 0, construction: false, group: None, meta: Default::default(), order: 0, width: 0.0 })
 }
 
 fn three() -> (Document, History) {

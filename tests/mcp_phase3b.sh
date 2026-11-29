@@ -32,13 +32,13 @@ st() { call "$1" set_text "{\"name\":\"$2\",\"index\":${4:-0},\"text\":\"$3\"}";
   call 18 screenshot '{}'
   cw 19 "Section view"
   call 20 screenshot '{}'
-  # 3. click on the front top edge of the body: pixel (538, 411) in the fitted 1280 x 800 window, read from the screenshot of request 20
-  call 21 click '{"x":538,"y":411}'
+  # 3. click on the front top edge of the body: pixel (755,520) in the fitted 1600 x 1000 window, read from the screenshot of request 20
+  call 21 click '{"x":755,"y":520}'
   call 22 state '{}'
   # 4. add a 20 mm box; its gizmo is at [[282,334],[425,377],...] (origin, X, Y, Z tips). Drag from the middle of the X arrow one arrow length along it
   cw 23 Box
   call 24 state '{}'
-  call 25 drag '{"x1":354,"y1":356,"x2":497,"y2":399,"button":"primary"}'
+  call 25 drag '{"x1":581,"y1":468,"x2":716,"y2":509,"button":"primary"}'
   call 26 state '{}'
 } | target/debug/cad-app.exe --mcp --background > "$OUT" 2> target/mcp_phase3b.err
 

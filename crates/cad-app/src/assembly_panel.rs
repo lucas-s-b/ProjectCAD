@@ -41,18 +41,20 @@ pub fn pick(app: &mut CadApp, origin: DVec3, dir: DVec3) -> Option<(ComponentId,
 }
 
 pub fn show(app: &mut CadApp, ui: &mut egui::Ui) {
-    ui.heading(crate::i18n::tr("Components"));
-    add_controls(app, ui);
-    list(app, ui);
-    editor(app, ui);
+    if w::section(ui, "Components") {
+        add_controls(app, ui);
+        list(app, ui);
+        editor(app, ui);
+    }
     crate::assembly_joints::joints(app, ui);
     crate::motion_panel::show(app, ui);
     crate::assembly_joints::explode(app, ui);
     crate::assembly_check::show(app, ui);
     crate::mass_panel::assembly(app, ui);
     ui.separator();
-    ui.heading(crate::i18n::tr("Bill of materials"));
-    bom(app, ui);
+    if w::section(ui, "Bill of materials") {
+        bom(app, ui);
+    }
 }
 
 /// "Body 2: Shaft 2" for every body of the latest rebuild.

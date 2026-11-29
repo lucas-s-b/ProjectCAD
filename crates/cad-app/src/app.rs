@@ -90,6 +90,15 @@ pub enum Tool {
     Fillet,
     Chamfer,
     Split,
+    /// Point markers, filled rings and breaking a curve between two points (CADCraft POINT, DONUT, BREAK).
+    Point,
+    Donut,
+    Break,
+    /// A table of text cells (CADCraft TABLE) and the tool that moves the selection to a picked entity's layer.
+    Table,
+    MatchLayer,
+    /// Places the chosen block (`blocks`).
+    Insert,
     /// Transform tools by picked points (`view2d_xform`).
     Move,
     Copy,
@@ -102,7 +111,7 @@ pub enum Tool {
 impl Tool {
     /// Tools that collect points by clicking.
     pub fn is_draw(self) -> bool {
-        !matches!(self, Tool::Select | Tool::Trim | Tool::Extend | Tool::Offset | Tool::Fillet | Tool::Chamfer | Tool::Split)
+        !matches!(self, Tool::Select | Tool::Trim | Tool::Extend | Tool::Offset | Tool::Fillet | Tool::Chamfer | Tool::Split | Tool::Break | Tool::MatchLayer)
     }
 }
 
@@ -214,6 +223,28 @@ pub struct CadApp {
     pub text_height: f64,
     pub dim_text_height: f64,
     pub polygon_sides: u32,
+    /// Inside and outside diameters of the Donut tool, mm.
+    pub donut: (f64, f64),
+    /// Model-space width of new polylines (Polyline tool), mm.
+    pub pline_width: f64,
+    /// The hot grip of the Select tool (`grips`), None while no grip is hot.
+    pub grip: Option<crate::grips::HotGrip>,
+    /// The block the Insert block tool places, and its scale.
+    pub block_choice: Option<cad_document::BlockId>,
+    pub block_scale: f64,
+    /// A block name being typed in Properties: (block, text).
+    pub block_rename: Option<(cad_document::BlockId, String)>,
+    /// The open paper-space layout (None: model space) and its picked viewport (`paper_view`).
+    pub paper: Option<cad_document::LayoutId>,
+    pub paper_vp: Option<usize>,
+    /// The Spreadsheet tab is open; its selected cell and the formula bar's content and alias (`sheet_view`).
+    pub sheet_open: bool,
+    pub sheet_sel: String,
+    pub sheet_edit: (String, String),
+    /// Model view geometry by (layout, viewport): a key of the view and the bodies, and the projection.
+    pub view_cache: std::collections::HashMap<(cad_document::LayoutId, usize), (u64, std::sync::Arc<cad_document::ViewGeometry>)>,
+    /// Rows, columns, column width and row height (mm) of the Table tool.
+    pub table: (u32, u32, f64, f64),
     /// The Mirror tool keeps the original and adds the mirrored copy.
     pub mirror_keep: bool,
     /// Thickness of new walls, mm.
@@ -251,6 +282,20 @@ pub struct CadApp {
     /// Constraint status text per document revision.
     pub constraint_cache: Option<(u64, Option<String>)>,
     pub side_tab: SideTab,
+    /// The ribbon tab shown under the menu bar.
+    pub ribbon: crate::toolbar::RibbonTab,
+    /// The Output panel's lines: seconds since start and the status message, and its filter text.
+    pub log: Vec<(f64, String)>,
+    pub log_filter: String,
+    /// The Explorer's search text.
+    pub explorer_filter: String,
+    /// Layer states before each change to the layers, newest last, with the current layer then (Layer previous); the
+    /// merge key of the last merged change; true while Layer previous runs, so it saves nothing.
+    pub layer_prev: Vec<(Vec<cad_document::Layer>, cad_document::LayerId)>,
+    pub layer_prev_key: Option<u64>,
+    pub restoring_layers: bool,
+    /// Layer visibility saved by Isolate layers, for Restore layers.
+    pub layer_iso: Option<Vec<(cad_document::LayerId, bool)>>,
     /// Uncommitted parameter expression edit: (name, text).
     pub param_edit: Option<(String, String)>,
     /// Add-parameter row: (name, expression).
@@ -481,6 +526,19 @@ impl CadApp {
             text_height: 5.0,
             dim_text_height: 3.5,
             polygon_sides: 6,
+            donut: (10.0, 20.0),
+            pline_width: 0.0,
+            grip: None,
+            block_choice: None,
+            block_scale: 1.0,
+            block_rename: None,
+            paper: None,
+            paper_vp: None,
+            sheet_open: false,
+            sheet_sel: "A1".into(),
+            sheet_edit: Default::default(),
+            view_cache: Default::default(),
+            table: (3, 3, 30.0, 8.0),
             mirror_keep: true,
             wall_thickness: 200.0,
             wall_align: WallAlign::Center,
@@ -504,6 +562,14 @@ impl CadApp {
             constraint_edit: None,
             constraint_cache: None,
             side_tab: SideTab::Sketch,
+            ribbon: crate::toolbar::RibbonTab::Home,
+            log: Vec::new(),
+            log_filter: String::new(),
+            explorer_filter: String::new(),
+            layer_iso: None,
+            layer_prev: Vec::new(),
+            layer_prev_key: None,
+            restoring_layers: false,
             param_edit: None,
             param_new: Default::default(),
             feat_distance: "10 mm".into(),
@@ -720,9 +786,7 @@ impl CadApp {
     }
 
     pub fn exec(&mut self, cmds: Vec<Command>) {
-        // A stale inspector buffer would be committed over this change on the next frame.
-        self.inspector = None;
-        self.status.clear();
+        self.before_exec(&cmds, None);
         if let Err(e) = self.history.execute(&mut self.doc, cmds) {
             self.status = e.to_string();
         }
@@ -731,8 +795,7 @@ impl CadApp {
 
     /// Like `exec`, but hands the error back instead of showing it in the status line (MCP `apply_commands`).
     pub fn try_exec(&mut self, cmds: Vec<Command>) -> Result<(), cad_document::DocError> {
-        self.inspector = None;
-        self.status.clear();
+        self.before_exec(&cmds, None);
         let r = self.history.execute(&mut self.doc, cmds);
         self.sanitize();
         r
@@ -740,8 +803,7 @@ impl CadApp {
 
     /// Like `exec`, but the solve afterwards keeps the pinned entities where the commands put them.
     pub fn exec_pinned(&mut self, cmds: Vec<Command>, pinned: &BTreeSet<EntityId>) {
-        self.inspector = None;
-        self.status.clear();
+        self.before_exec(&cmds, None);
         if let Err(e) = self.history.execute_pinned(&mut self.doc, cmds, pinned) {
             self.status = e.to_string();
         }
@@ -750,12 +812,45 @@ impl CadApp {
 
     /// Like `exec`, but a run with the same key is one undo step.
     pub fn exec_merged(&mut self, cmds: Vec<Command>, key: u64) {
-        self.inspector = None;
-        self.status.clear();
+        self.before_exec(&cmds, Some(key));
         if let Err(e) = self.history.execute_merged(&mut self.doc, cmds, key) {
             self.status = e.to_string();
         }
         self.sanitize();
+    }
+
+    /// Clears the inspector buffer (it would be committed over this change on the next frame) and the status, and
+    /// saves the layer states before a change to the layers for Layer previous. A merged run (`key`) saves once.
+    fn before_exec(&mut self, cmds: &[Command], key: Option<u64>) {
+        self.inspector = None;
+        self.status.clear();
+        let layers = cmds.iter().any(|c| matches!(c, Command::SetLayer(_) | Command::AddLayer(_) | Command::RemoveLayer(_)));
+        if layers && !self.restoring_layers && (key.is_none() || key != self.layer_prev_key) {
+            self.layer_prev.push((self.doc.layers().cloned().collect(), self.layer));
+            // shortcut: keeps the last 50 layer states; more would need a bounded deque
+            if self.layer_prev.len() > 50 {
+                self.layer_prev.remove(0);
+            }
+        }
+        self.layer_prev_key = key;
+    }
+
+    /// Restores the layer states before the last change to the layers (CADCraft LAYERP): visibility, lock, colour,
+    /// line type and weight of layers that still exist, and the current layer. New and deleted layers stay as they are.
+    pub fn layer_previous(&mut self) {
+        let Some((saved, current)) = self.layer_prev.pop() else {
+            self.status = "Layer previous: no earlier layer state".into();
+            return;
+        };
+        let cmds: Vec<Command> =
+            saved.into_iter().filter(|l| self.doc.layer(l.id).is_some_and(|now| now != l)).map(Command::SetLayer).collect();
+        self.restoring_layers = true;
+        self.exec(cmds);
+        self.restoring_layers = false;
+        if self.doc.layer(current).is_some() {
+            self.layer = current;
+        }
+        self.status = "Restored the previous layer state".into();
     }
 
     pub fn add_shape(&mut self, shape: Shape) {
@@ -779,7 +874,7 @@ impl CadApp {
         }
         let id = self.doc.alloc_id();
         let name = format!("{} {}", shape.kind(), id);
-        let mut cmds = vec![Command::Add(Entity { id, name, shape, layer: self.layer, sketch: self.sketch, construction, group: None, meta: Default::default() })];
+        let mut cmds = vec![Command::Add(Entity { id, name, shape, layer: self.layer, sketch: self.sketch, construction, group: None, meta: Default::default(), order: 0, width: if self.tool == Tool::Polyline { self.pline_width } else { 0.0 } })];
         cmds.extend(link.map(|l| Command::SetDimLink { id, link: Some(l) }));
         self.exec(cmds);
         if self.doc.get(id).is_some() {
@@ -928,19 +1023,24 @@ impl eframe::App for CadApp {
         if !self.focus_mode {
             crate::toolbar::toolbar(self, ui);
             panels::side_panels(self, ui, &Dock::ALL[..2]);
+            crate::explorer::explorer(self, ui);
         }
         panels::status_bar(self, ui);
         if !self.focus_mode {
             panels::side_panels(self, ui, &Dock::ALL[2..]);
+            crate::explorer::output(self, ui);
         }
+        crate::explorer::doc_tabs(self, ui);
         panels::confirm_dialog(self, &ctx);
         crate::settings_window::show(self, &ctx);
         crate::tutorial::show(self, &ctx);
         crate::palette::show(self, &ctx);
         panels::update_title(self, &ctx);
-        egui::CentralPanel::default().show(ui, |ui| match self.view {
-            ViewMode::TwoD => view2d::show(self, ui),
-            ViewMode::ThreeD => view3d::show(self, ui),
+        egui::CentralPanel::default().show(ui, |ui| match (self.paper, self.view) {
+            _ if self.sheet_open => crate::sheet_view::show(self, ui),
+            (Some(id), _) => crate::paper_view::show(self, ui, id),
+            (None, ViewMode::TwoD) => view2d::show(self, ui),
+            (None, ViewMode::ThreeD) => view3d::show(self, ui),
         });
         // Edits made during this frame go to the worker now, not a frame later.
         self.sync_model();

@@ -144,7 +144,7 @@ mod tests {
         Shape::Circle { center: DVec2::ZERO, radius: r }
     }
     fn add(id: u64, r: f64) -> Command {
-        Command::Add(Entity { id, name: format!("c{id}"), shape: circle(r), layer: 0, sketch: 0, construction: false, group: None, meta: Default::default() })
+        Command::Add(Entity { id, name: format!("c{id}"), shape: circle(r), layer: 0, sketch: 0, construction: false, group: None, meta: Default::default(), order: 0, width: 0.0 })
     }
     fn snapshot(d: &Document) -> Vec<Entity> {
         d.entities().cloned().collect()

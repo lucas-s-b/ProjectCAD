@@ -41,9 +41,9 @@ See the [user guide](docs/USER_GUIDE.md) for how to use all of this, and [Keyboa
 
 Download the archive for your system from the [GitHub Releases page](https://github.com/lucas-s-b/ProjectCAD/releases):
 
-- `ProjectCAD-v0.3.1-windows-x86_64.zip`
-- `ProjectCAD-v0.3.1-linux-x86_64.zip`
-- `ProjectCAD-v0.3.1-macos-arm64.zip`
+- `ProjectCAD-v0.4.0-windows-x86_64.zip`
+- `ProjectCAD-v0.4.0-linux-x86_64.zip`
+- `ProjectCAD-v0.4.0-macos-arm64.zip`
 
 Each archive holds `cad-app` (`cad-app.exe` on Windows), `LICENSE` and `README.md`. Unzip it and run the program.
 
@@ -104,3 +104,5 @@ Benchmarks: `cargo run --release -p cad-bench` (see [docs/BENCHMARKS.md](docs/BE
 ## License
 
 MIT, see [LICENSE](LICENSE).
+
+DWG import and export use [acadrust](https://github.com/hakanaktt/acadrust) (MPL-2.0), unmodified; its source is at that address and on [crates.io](https://crates.io/crates/acadrust). Its licence covers its own files only.

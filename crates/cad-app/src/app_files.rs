@@ -74,8 +74,8 @@ impl CadApp {
                     self.status = "File dialogs are off in MCP mode; use import_project".into();
                     return;
                 }
-                let ext = if matches!(action, Pending::ImportSvg) { "svg" } else { "dxf" };
-                if let Some(p) = rfd::FileDialog::new().add_filter(ext.to_uppercase(), &[ext]).pick_file() {
+                let (label, exts): (&str, &[&str]) = if matches!(action, Pending::ImportSvg) { ("SVG", &["svg"]) } else { ("DXF / DWG", &["dxf", "dwg"]) };
+                if let Some(p) = rfd::FileDialog::new().add_filter(label, exts).pick_file() {
                     let _ = self.import_path(p);
                 }
             }
@@ -119,12 +119,13 @@ impl CadApp {
         if matches!(ext.as_deref(), Some("stl" | "obj")) {
             return self.import_mesh(&p);
         }
-        let text = std::fs::read_to_string(&p).map_err(|e| format!("Import failed: {e}"));
+        let bytes = std::fs::read(&p).map_err(|e| format!("Import failed: {e}"));
         let name = p.file_stem().map_or_else(|| "Untitled".to_string(), |s| s.to_string_lossy().into_owned());
-        let parsed = text.and_then(|t| match ext.as_deref() {
-            Some("svg") => cad_import_export::from_svg(&t, &name),
-            Some("dxf") => cad_import_export::from_dxf(&t, &name),
-            _ => return Err("Import failed: unknown format; use .dxf or .svg".to_string()),
+        let parsed = bytes.and_then(|b| match ext.as_deref() {
+            Some("svg") => cad_import_export::from_svg(&String::from_utf8_lossy(&b), &name),
+            Some("dxf") => cad_import_export::from_dxf(&String::from_utf8_lossy(&b), &name),
+            Some("dwg") => cad_import_export::from_dwg(&b, &name),
+            _ => return Err("Import failed: unknown format; use .dxf, .dwg or .svg".to_string()),
         }
         .map_err(|e| format!("Import failed: {e}")));
         match parsed {
@@ -226,8 +227,24 @@ impl CadApp {
     pub fn export_path(&mut self, p: PathBuf) -> Result<(), String> {
         let ext = p.extension().map(|e| e.to_string_lossy().to_lowercase());
         let bytes = match ext.as_deref() {
+            // With a layout open, PDF and SVG are its plot (CADCraft PLOT); else the active sketch at 1:1.
+            Some(ext @ ("pdf" | "svg")) if self.paper.and_then(|id| self.doc.layout(id)).is_some() => {
+                let layout = self.paper.and_then(|id| self.doc.layout(id)).cloned().ok_or("no layout")?;
+                if layout.viewports.iter().any(|v| v.model.is_some()) && !self.model_current() {
+                    return Err("the model is still rebuilding; try again in a moment".into());
+                }
+                let views = crate::paper_view::all_views(self, &layout);
+                if ext == "pdf" {
+                    cad_import_export::layout_to_pdf(&self.doc, &layout, &views)
+                } else {
+                    cad_import_export::layout_to_svg(&self.doc, &layout, &views).into_bytes()
+                }
+            }
             Some("svg") => cad_import_export::to_svg(&self.doc, self.sketch).into_bytes(),
+            // With the Spreadsheet tab open, CSV is the sheet's values; else the bill of materials.
+            Some("csv") if self.sheet_open => format!("\u{feff}{}", crate::sheet_view::csv(self)).into_bytes(),
             Some("dxf") => cad_import_export::to_dxf(&self.doc, self.sketch).into_bytes(),
+            Some("dwg") => cad_import_export::to_dwg(&self.doc, self.sketch)?,
             Some("pdf") => cad_import_export::to_pdf(&self.doc, self.sketch),
             Some(mesh @ ("stl" | "obj" | "step" | "stp")) => {
                 if !self.model_current() {

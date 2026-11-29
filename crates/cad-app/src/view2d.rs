@@ -30,18 +30,19 @@ pub fn show(app: &mut CadApp, ui: &mut egui::Ui) {
         if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
             app.points.clear();
             app.op_target = None;
+            app.grip = None;
             app.pick_face = PickFace::Off;
             app.tool = Tool::Select;
         }
         match app.tool {
             Tool::Select => select(app, ui, &resp, rect),
-            Tool::Trim | Tool::Extend | Tool::Offset | Tool::Fillet | Tool::Chamfer | Tool::Split => {
+            Tool::Trim | Tool::Extend | Tool::Offset | Tool::Fillet | Tool::Chamfer | Tool::Split | Tool::Break | Tool::MatchLayer => {
                 view2d_edit::edit_tool(app, ui, &resp, rect)
             }
             _ => cursor = view2d_tools::draw_tool(app, ui, &resp, rect),
         }
     }
-    let hovering = !modal && app.settings.ui.hover_highlight && app.drag.is_none() && matches!(app.tool, Tool::Select | Tool::Trim | Tool::Extend | Tool::Offset | Tool::Fillet | Tool::Chamfer | Tool::Split);
+    let hovering = !modal && app.settings.ui.hover_highlight && app.drag.is_none() && matches!(app.tool, Tool::Select | Tool::Trim | Tool::Extend | Tool::Offset | Tool::Fillet | Tool::Chamfer | Tool::Split | Tool::Break | Tool::MatchLayer);
     app.hover = if hovering { resp.hover_pos().and_then(|p| pick(app, rect, p)) } else { None };
 
     let painter = ui.painter_at(rect);
@@ -51,7 +52,9 @@ pub fn show(app: &mut CadApp, ui: &mut egui::Ui) {
     crate::view2d_walls::draw_others(app, &painter, rect);
     crate::view2d_walls::draw(app, &painter, rect);
     crate::view2d_walls::draw_rooms(app, &painter, rect);
-    for e in app.doc.entities_in(app.sketch).filter(|e| app.visible(e)) {
+    let mut drawn: Vec<&Entity> = app.doc.entities_in(app.sketch).filter(|e| app.visible(e)).collect();
+    drawn.sort_by_key(|e| (e.order, e.id));
+    for e in drawn {
         if matches!(e.shape, Shape::Wall(_) | Shape::Opening(_)) && !e.construction {
             continue;
         }
@@ -72,6 +75,9 @@ pub fn show(app: &mut CadApp, ui: &mut egui::Ui) {
     }
     if app.show_glyphs {
         crate::glyphs::draw(app, &painter, rect);
+    }
+    if app.tool == Tool::Select {
+        crate::grips::draw(app, &painter, rect, cursor);
     }
     view2d_tools::draw_preview(app, &painter, rect, cursor);
     view2d_tools::draw_marker(app, &painter, rect);
@@ -145,7 +151,7 @@ pub fn pick(app: &CadApp, rect: egui::Rect, pos: egui::Pos2) -> Option<EntityId>
     app.doc
         .entities_in(app.sketch)
         .filter(|e| app.pickable(e))
-        .map(|e| (e.id, distance_2d(&e.shape, w) * app.cam2d.zoom, matches!(e.shape, Shape::Opening(_))))
+        .map(|e| (e.id, (distance_2d(&e.shape, w) - e.width / 2.0).max(0.0) * app.cam2d.zoom, matches!(e.shape, Shape::Opening(_))))
         .filter(|(_, d, _)| *d <= PICK_PIXELS)
         // On a tie an opening wins over the wall it sits in.
         .min_by(|a, b| a.1.total_cmp(&b.1).then(b.2.cmp(&a.2)))
@@ -154,6 +160,43 @@ pub fn pick(app: &CadApp, rect: egui::Rect, pos: egui::Pos2) -> Option<EntityId>
 
 fn select(app: &mut CadApp, ui: &egui::Ui, resp: &egui::Response, rect: egui::Rect) {
     let shift = ui.input(|i| i.modifiers.shift);
+    if app.grip.is_some() || app.selection.is_empty() {
+        app.grip = app.grip.filter(|_| !app.selection.is_empty());
+    }
+    // A hot grip: Space picks the next edit, a click (or the end of a drag that started on it) applies it.
+    if let Some(grip) = app.grip {
+        if ui.input(|i| i.key_pressed(egui::Key::Space)) && !ui.ctx().egui_wants_keyboard_input() {
+            app.grip = Some(crate::grips::HotGrip { mode: grip.mode.next(), ..grip });
+        }
+        let release = if resp.clicked_by(PointerButton::Primary) || resp.drag_stopped_by(PointerButton::Primary) {
+            resp.interact_pointer_pos()
+        } else {
+            None
+        };
+        if let Some(pos) = release {
+            let target = snapped(app, rect, pos, false, Some(grip.base));
+            crate::grips::apply(app, target);
+        }
+        return;
+    }
+    // Ctrl picks a grip, so a plain click or drag on a selected entity still selects or moves it.
+    let ctrl = ui.input(|i| i.modifiers.command);
+    if ctrl
+        && resp.drag_started_by(PointerButton::Primary)
+        && let Some(press) = ui.input(|i| i.pointer.press_origin())
+        && let Some(base) = crate::grips::at(app, rect, press)
+    {
+        app.grip = Some(crate::grips::HotGrip { base, mode: crate::grips::GripMode::Stretch });
+        return;
+    }
+    if ctrl
+        && resp.clicked_by(PointerButton::Primary)
+        && let Some(pos) = resp.interact_pointer_pos()
+        && let Some(base) = crate::grips::at(app, rect, pos)
+    {
+        app.grip = Some(crate::grips::HotGrip { base, mode: crate::grips::GripMode::Stretch });
+        return;
+    }
     if resp.drag_started_by(PointerButton::Primary) {
         let press = ui.input(|i| i.pointer.press_origin()).or(resp.interact_pointer_pos());
         if let Some(press) = press
@@ -220,6 +263,8 @@ pub fn dash_pixels(app: &CadApp, e: &Entity) -> Vec<f32> {
 pub fn stroke_width(app: &CadApp, e: &Entity, selected: bool) -> f32 {
     let w = app.doc.layer(e.layer).map_or(0.25, |l| l.line_weight);
     let px = (w / 0.25).clamp(1.0, 6.0) as f32;
+    // A model-space width scales with the zoom, like the paper it stands for.
+    let px = if e.width > 0.0 { px.max((e.width * app.cam2d.zoom) as f32) } else { px };
     if selected { px.max(1.5) } else { px }
 }
 

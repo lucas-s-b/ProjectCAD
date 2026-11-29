@@ -64,7 +64,7 @@ impl BoltCircle {
     /// the rebuild takes one region per extrude, so one cut over several disjoint circles is refused).
     pub fn commands(&self, next: &NextIds, features: usize) -> Vec<Command> {
         let circle = |id, name: String, center, radius| {
-            Command::Add(Entity { id, name, shape: Shape::Circle { center, radius }, layer: 0, sketch: 0, construction: false, group: None, meta: Default::default() })
+            Command::Add(Entity { id, name, shape: Shape::Circle { center, radius }, layer: 0, sketch: 0, construction: false, group: None, meta: Default::default(), order: 0, width: 0.0 })
         };
         let extrude = |id, name: &str, profile: Vec<u64>, op| Feature {
             id,

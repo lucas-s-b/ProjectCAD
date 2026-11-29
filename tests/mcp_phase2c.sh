@@ -44,7 +44,7 @@ cw() { call "$1" click_widget "{\"name\":\"$2\",\"index\":${3:-0}}"; }
   call 24 state '{}'
   # 5. screenshot with nothing selected, export, new project, import
   cw 25 Select
-  # clicking empty canvas (a pixel of the 1280x800 screenshot) deselects
+  # clicking empty canvas (a pixel of the 1600x1000 screenshot) deselects
   call 26 click '{"x":800,"y":700}'
   call 27 screenshot '{}'
   call 28 export_project "{\"path\":\"$DXF\"}"

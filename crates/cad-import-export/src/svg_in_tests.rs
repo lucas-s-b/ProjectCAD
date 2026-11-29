@@ -39,7 +39,7 @@ fn our_own_export_comes_back() {
     ];
     for (layer, shape) in &list {
         let id = d.alloc_id();
-        d.apply(Command::Add(Entity { id, name: "e".into(), shape: shape.clone(), layer: *layer, sketch: 0, construction: false, group: None, meta: Default::default() })).unwrap();
+        d.apply(Command::Add(Entity { id, name: "e".into(), shape: shape.clone(), layer: *layer, sketch: 0, construction: false, group: None, meta: Default::default(), order: 0, width: 0.0 })).unwrap();
     }
     let (back, report) = import(&to_svg(&d, 0));
     assert_eq!((report.imported, report.skipped.len()), (list.len(), 0), "{report:?}");

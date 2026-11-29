@@ -107,9 +107,17 @@ fn shape(out: &mut String, s: &Shape, col: &str, doc: &Document) {
         | Shape::Hatch { .. }
         | Shape::Leader { .. }
         | Shape::RadialDim { .. }
-        | Shape::AngularDim { .. } => annotation(out, s, col, doc),
+        | Shape::AngularDim { .. }
+        | Shape::Donut { .. }
+        | Shape::Table { .. } => annotation(out, s, col, doc),
         // Construction aids, not drawing content (the tools make them construction entities, which are not exported).
-        Shape::XLine { .. } => {}
+        // shortcut: points are left out of SVG; draw a dot if SVG drawings need them
+        Shape::XLine { .. } | Shape::Point { .. } => {}
+        Shape::Insert { shapes, .. } => {
+            for child in shapes {
+                shape(out, child, col, doc);
+            }
+        }
         Shape::Box { .. } | Shape::Cylinder { .. } | Shape::Sphere { .. } => {}
     }
 }
@@ -138,6 +146,72 @@ fn annotation(out: &mut String, s: &Shape, col: &str, doc: &Document) {
 
 fn shape_is_full(s: &Shape) -> bool {
     matches!(s, Shape::Arc { sweep, .. } if (sweep - TAU).abs() < 1e-9)
+}
+
+/// PLOT of a paper-space layout as SVG, in paper millimetres: each viewport clipped, its sketch or model view (in
+/// `views`, by viewport index) scaled into it, a frame round it, then the title block.
+pub fn layout_to_svg(doc: &Document, layout: &cad_document::Layout, views: &[Option<cad_document::ViewGeometry>]) -> String {
+    let (w, h) = (num(layout.paper.x), num(layout.paper.y));
+    let mut out = String::new();
+    let _ = writeln!(out, "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{w}mm\" height=\"{h}mm\" viewBox=\"0 -{h} {w} {h}\">");
+    let _ = writeln!(out, "<rect x=\"0\" y=\"-{h}\" width=\"{w}\" height=\"{h}\" fill=\"white\"/>");
+    for (i, v) in layout.viewports.iter().enumerate() {
+        let top = v.at.y + v.size.y;
+        let _ = writeln!(out, "<clipPath id=\"vp{i}\"><rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"/></clipPath>", num(v.at.x), num(-top), num(v.size.x), num(v.size.y));
+        // Model or view millimetres to paper: x' = s x + ax, y' = s y + ay; in SVG's flipped y the same matrix.
+        let s = v.scale;
+        let off = v.at + v.size / 2.0 - v.center * s;
+        let _ = writeln!(out, "<g clip-path=\"url(#vp{i})\"><g transform=\"matrix({} 0 0 {} {} {})\">", num(s), num(s), num(off.x), num(-off.y));
+        match (&v.model, views.get(i).and_then(Option::as_ref)) {
+            (Some(_), Some(g)) => {
+                let poly = |out: &mut String, t: &[DVec2; 3]| {
+                    let _ = writeln!(out, "<polygon points=\"{}\"/>", points(t));
+                };
+                let _ = writeln!(out, "<g fill=\"#d8d8d8\" stroke=\"none\">");
+                g.cut.iter().for_each(|t| poly(&mut out, t));
+                let _ = writeln!(out, "</g><g stroke=\"#000\" stroke-width=\"{}\">", num(0.18 / s));
+                g.hatch.iter().for_each(|[a, b]| line(&mut out, *a, *b));
+                let _ = writeln!(out, "</g><g stroke=\"#4d4d4d\" stroke-width=\"{}\" stroke-dasharray=\"{} {}\">", num(0.25 / s), num(3.0 / s), num(1.5 / s));
+                g.hidden.iter().for_each(|[a, b]| line(&mut out, *a, *b));
+                let _ = writeln!(out, "</g><g stroke=\"#000\" stroke-width=\"{}\">", num(0.5 / s));
+                g.visible.iter().for_each(|[a, b]| line(&mut out, *a, *b));
+                let _ = writeln!(out, "</g><g stroke=\"#000\" fill=\"none\" stroke-width=\"{}\">", num(0.25 / s));
+                g.dims.iter().for_each(|d| annotation(&mut out, d, "#000", doc));
+                out.push_str("</g>\n");
+            }
+            (Some(_), None) => {}
+            (None, _) => layers_svg(&mut out, doc, v.sketch, 1.0 / s),
+        }
+        let _ = writeln!(out, "</g></g><rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"none\" stroke=\"#000\" stroke-width=\"0.18\"/>", num(v.at.x), num(-top), num(v.size.x), num(v.size.y));
+    }
+    let _ = writeln!(out, "<g stroke=\"#000\" fill=\"none\" stroke-width=\"0.35\">");
+    for s in layout.title_shapes() {
+        shape(&mut out, &s, "#000", doc);
+    }
+    out.push_str("</g>\n</svg>\n");
+    out
+}
+
+/// The layer groups of a sketch's exported entities; `k` multiplies the line weights (1 / scale inside a viewport).
+fn layers_svg(out: &mut String, doc: &Document, sketch: SketchId, k: f64) {
+    for (layer, entities) in exported(doc, sketch) {
+        let col = color(layer.color);
+        let dash = match layer.line_type.pattern_mm() {
+            [] => String::new(),
+            p => format!(" stroke-dasharray=\"{}\"", p.iter().map(|v| num(*v * k)).collect::<Vec<_>>().join(" ")),
+        };
+        let _ = writeln!(out, "<g stroke=\"{col}\" fill=\"none\" stroke-width=\"{}\"{dash}>", num(layer.line_weight * k));
+        for e in entities {
+            if e.width > 0.0 {
+                let _ = writeln!(out, "<g stroke-width=\"{}\">", num(e.width));
+            }
+            shape(out, &e.shape, &col, doc);
+            if e.width > 0.0 {
+                out.push_str("</g>\n");
+            }
+        }
+        out.push_str("</g>\n");
+    }
 }
 
 pub fn to_svg(doc: &Document, sketch: SketchId) -> String {
@@ -173,7 +247,14 @@ pub fn to_svg(doc: &Document, sketch: SketchId) -> String {
             num(layer.line_weight)
         );
         for e in entities {
+            // A model-space width overrides the layer's line weight (both in mm).
+            if e.width > 0.0 {
+                let _ = writeln!(out, "<g stroke-width=\"{}\">", num(e.width));
+            }
             shape(&mut out, &e.shape, &col, doc);
+            if e.width > 0.0 {
+                out.push_str("</g>\n");
+            }
         }
         out.push_str("</g>\n");
     }

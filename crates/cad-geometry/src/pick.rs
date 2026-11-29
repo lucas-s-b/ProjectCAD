@@ -17,8 +17,25 @@ pub fn distance_2d(shape: &Shape, p: DVec2) -> f64 {
     if let Shape::Room(r) = shape {
         return p.distance(r.seed);
     }
-    if let Shape::Hatch { boundary, .. } = shape
+    if let Shape::Insert { shapes, .. } = shape {
+        return shapes.iter().map(|s| distance_2d(s, p)).fold(f64::INFINITY, f64::min);
+    }
+    if let Shape::Table { .. } = shape {
+        let (lo, hi) = shape.bbox();
+        if p.x >= lo.x && p.x <= hi.x && p.y >= lo.y && p.y <= hi.y {
+            return 0.0;
+        }
+    }
+    if let Shape::Point { pos } = shape {
+        return p.distance(*pos);
+    }
+    if let Shape::Donut { center, inner, outer } = shape {
+        let d = p.distance(*center);
+        return if d >= *inner && d <= *outer { 0.0 } else { (d - outer).abs().min((d - inner).abs()) };
+    }
+    if let Shape::Hatch { boundary, holes, .. } = shape
         && inside_polygon(boundary, p)
+        && !holes.iter().any(|h| inside_polygon(h, p))
     {
         return 0.0;
     }

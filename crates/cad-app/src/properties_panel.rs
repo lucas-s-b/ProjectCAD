@@ -13,6 +13,7 @@ pub fn properties(app: &mut CadApp, ui: &mut egui::Ui, ctx: &egui::Context) {
     }
     layer_combo(app, ui);
     construction_checkbox(app, ui);
+    width_field(app, ui);
     crate::groups::group_buttons(app, ui);
     transform_group(app, ui);
     crate::arrange::arrange_group(app, ui);
@@ -32,6 +33,20 @@ fn construction_checkbox(app: &mut CadApp, ui: &mut egui::Ui) {
     if w::checkbox(ui, &mut on, "Construction").clicked() {
         let cmds = app.selection.iter().map(|id| Command::SetConstruction { id: *id, on }).collect();
         app.exec(cmds);
+    }
+}
+
+/// Model-space width of the selection (CADCraft polyline width); a drag merges into one undo step.
+fn width_field(app: &mut CadApp, ui: &mut egui::Ui) {
+    let first = app.selection.iter().find_map(|id| app.doc.get(*id)).map_or(0.0, |e| e.width);
+    let mut width = first;
+    ui.horizontal(|ui| {
+        w::add(ui, "Width", egui::DragValue::new(&mut width).speed(0.1).range(0.0..=f64::MAX));
+        ui.label(crate::i18n::tr("Width"));
+    });
+    if width != first {
+        let cmds = app.selection.iter().map(|id| Command::SetWidth { id: *id, width }).collect();
+        app.exec_merged(cmds, u64::MAX - 3);
     }
 }
 
@@ -134,6 +149,37 @@ fn inspector(app: &mut CadApp, ui: &mut egui::Ui, ctx: &egui::Context) {
     let Some((_, buffer)) = app.inspector.as_mut() else { return };
     ui.label(buffer.kind());
     edit_shape(ui, buffer, settings);
+    // A block reference keeps its placed shapes in step with its placement and attribute values.
+    if let Shape::Insert { block, .. } = buffer
+        && let Some(def) = app.doc.block(*block)
+        && let Some(fresh) = cad_document::block::refreshed(buffer, def)
+    {
+        *buffer = fresh;
+    }
+    if let Some((_, Shape::Insert { block, .. })) = &app.inspector {
+        let id = *block;
+        // The field edits a pending name, committed when it loses focus, so a rename is one undo step.
+        let mut name = match &app.block_rename {
+            Some((pending, text)) if *pending == id => text.clone(),
+            _ => app.doc.block(id).map_or(String::new(), |b| b.name.clone()),
+        };
+        let r = ui
+            .horizontal(|ui| {
+                ui.label(crate::i18n::tr("Block"));
+                w::add(ui, "Block name", egui::TextEdit::singleline(&mut name).desired_width(120.0))
+            })
+            .inner;
+        if r.changed() {
+            app.block_rename = Some((id, name.clone()));
+        }
+        if r.lost_focus()
+            && let Some((pending, text)) = app.block_rename.take()
+            && pending == id
+            && !text.trim().is_empty()
+        {
+            app.rename_block(id, text);
+        }
+    }
 
     let stored = app.doc.get(id).map(|e| e.shape.clone());
     let Some((_, buffer)) = app.inspector.clone() else { return };
@@ -242,7 +288,39 @@ fn edit_shape(ui: &mut egui::Ui, shape: &mut Shape, settings: Settings) {
             vec2(ui, "pos", pos);
             num(ui, "height", height);
             degrees(ui, "angle", angle);
-            w::add(ui, "text", egui::TextEdit::singleline(text));
+            w::add(ui, "text", egui::TextEdit::multiline(text).desired_rows(2));
+        }
+        Shape::Point { pos } => vec2(ui, "pos", pos),
+        Shape::Insert { pos, scale, angle, attrs, .. } => {
+            vec2(ui, "pos", pos);
+            num(ui, "scale", scale);
+            degrees(ui, "angle", angle);
+            for (tag, value) in attrs.iter_mut() {
+                ui.horizontal(|ui| {
+                    ui.label(tag.as_str());
+                    w::add(ui, &format!("Attribute {tag}"), egui::TextEdit::singleline(value).desired_width(120.0));
+                });
+            }
+        }
+        Shape::Table { pos, rows, cols, row_height, col_width, text_height, cells } => {
+            vec2(ui, "pos", pos);
+            num(ui, "row height", row_height);
+            num(ui, "column width", col_width);
+            num(ui, "text height", text_height);
+            ui.label(format!("{rows} x {cols} cells"));
+            egui::Grid::new("table_cells").show(ui, |ui| {
+                for (i, cell) in cells.iter_mut().enumerate() {
+                    w::add(ui, &format!("Cell {} {}", i / *cols as usize + 1, i % *cols as usize + 1), egui::TextEdit::singleline(cell).desired_width(60.0));
+                    if (i + 1) % *cols as usize == 0 {
+                        ui.end_row();
+                    }
+                }
+            });
+        }
+        Shape::Donut { center, inner, outer } => {
+            vec2(ui, "center", center);
+            num(ui, "inner radius", inner);
+            num(ui, "outer radius", outer);
         }
         Shape::Dimension { a, b, offset, text_height } => {
             vec2(ui, "a", a);
@@ -250,8 +328,8 @@ fn edit_shape(ui: &mut egui::Ui, shape: &mut Shape, settings: Settings) {
             num(ui, "offset", offset);
             num(ui, "text height", text_height);
         }
-        Shape::Hatch { boundary, angle, spacing, pattern } => {
-            ui.label(format!("{} boundary points", boundary.len()));
+        Shape::Hatch { boundary, angle, spacing, pattern, holes } => {
+            ui.label(format!("{} boundary points, {} islands", boundary.len(), holes.len()));
             degrees(ui, "angle", angle);
             num(ui, "spacing", spacing);
             crate::hatch_panel::pattern_combo(ui, "hatch_pattern_inspector", pattern);

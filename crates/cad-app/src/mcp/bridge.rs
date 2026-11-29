@@ -42,11 +42,29 @@ pub struct Bridge {
     /// Hold `state`, `screenshot` and export replies while a plugin runs, so an MCP script reads the plugin's result.
     /// False for a plugin's own bridge, which would wait for itself.
     waits_for_plugin: bool,
+    /// A screenshot asked for and not delivered yet (its reply sender, taken by the callback), frames left before it
+    /// is asked for again: the integration drops the request when a frame is skipped, and the reply never comes.
+    shot: Option<(ShotSlot, u8)>,
+}
+
+type ShotSlot = std::sync::Arc<std::sync::Mutex<Option<ReplyTx>>>;
+/// Frames to wait for a screenshot before asking again.
+const SHOT_RETRY_FRAMES: u8 = 30;
+
+/// Asks the integration for a screenshot that answers through `slot`, unless an earlier request already answered.
+fn request_shot(ctx: &egui::Context, slot: &ShotSlot) {
+    let slot = slot.clone();
+    ctx.request_screenshot(move |img| {
+        if let Some(tx) = slot.lock().unwrap_or_else(|e| e.into_inner()).take() {
+            let _ = tx.send(encode_png(&img).map(|png| Reply { text: format!("{}x{}", img.size[0], img.size[1]), png: Some(png) }));
+        }
+    });
+    ctx.request_repaint();
 }
 
 impl Bridge {
     pub fn new(rx: Receiver<Job>, waits_for_plugin: bool) -> Self {
-        Self { rx, frames: VecDeque::new(), mods: Modifiers::NONE, pending: None, scrolling: None, held: None, warmup: WARMUP_FRAMES, waits_for_plugin }
+        Self { rx, frames: VecDeque::new(), mods: Modifiers::NONE, pending: None, scrolling: None, held: None, warmup: WARMUP_FRAMES, waits_for_plugin, shot: None }
     }
 
     pub fn feed(&mut self, raw: &mut egui::RawInput) {
@@ -71,6 +89,20 @@ impl Bridge {
             self.warmup -= 1;
             ctx.request_repaint();
             return;
+        }
+        // Later requests wait for the screenshot, so it shows the state it was asked in.
+        if let Some((slot, left)) = &mut self.shot {
+            if slot.lock().unwrap_or_else(|e| e.into_inner()).is_none() {
+                self.shot = None;
+            } else {
+                *left = left.saturating_sub(1);
+                if *left == 0 {
+                    request_shot(ctx, slot);
+                    *left = SHOT_RETRY_FRAMES;
+                }
+                ctx.request_repaint();
+                return;
+            }
         }
         if let Some((_, _, left)) = &mut self.scrolling {
             ctx.request_repaint();
@@ -117,13 +149,9 @@ impl Bridge {
                 app.perf.frame_ms = 0.0;
             }
             Request::Screenshot => {
-                ctx.request_screenshot(move |img| {
-                    let _ = tx.send(encode_png(&img).map(|png| Reply {
-                        text: format!("{}x{}", img.size[0], img.size[1]),
-                        png: Some(png),
-                    }));
-                });
-                ctx.request_repaint();
+                let slot: ShotSlot = std::sync::Arc::new(std::sync::Mutex::new(Some(tx)));
+                request_shot(ctx, &slot);
+                self.shot = Some((slot, SHOT_RETRY_FRAMES));
             }
             Request::Widgets => {
                 let text = serde_json::to_string_pretty(&super::widget_req::list(app, ctx)).unwrap_or_default();
@@ -181,6 +209,13 @@ impl Bridge {
     fn start_widget(&mut self, job: WidgetJob, tx: ReplyTx, app: &CadApp, ctx: &egui::Context, retried: bool) {
         let hit = match super::widget_req::find(&app.widgets, &job.name, job.index) {
             Ok(h) => (h.rect.center(), h.visible),
+            // A ribbon tool on another tab: show that tab, then look again.
+            Err(_) if !retried && crate::toolbar::tab_of(&job.name).is_some_and(|t| t != app.ribbon) => {
+                crate::toolbar::request_tab(ctx, crate::toolbar::tab_of(&job.name).unwrap_or(app.ribbon));
+                self.scrolling = Some((job, tx, SCROLL_FRAMES));
+                ctx.request_repaint();
+                return;
+            }
             Err(e) => {
                 let _ = tx.send(Err(e));
                 return;

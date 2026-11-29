@@ -86,6 +86,7 @@ Planned splits: `cad-topology` and `cad-modeler` (Phase 3), `cad-constraints` an
   `LayerId`. Layer edits are commands, so they undo and mark the project dirty. Hidden layers are not drawn or
   picked; locked layers are drawn but not picked.
 - `History::execute_merged` folds a run of "set" commands with the same key into one undo step (colour drags).
+- Format version 30 adds the `PartDef` kinds Cone, Torus, Wedge, Prism and Hole (with `HoleType`), the shapes `Point`, `Donut` and `Table`, `holes` on `Hatch`, `HatchPattern::Gradient`, `Entity::order` and `Entity::width` with the commands `SetOrder` and `SetWidth`, block definitions (`blocks`, `Shape::Insert`, `AddBlock` / `RemoveBlock` / `SetBlock`) paper-space layouts (`layouts`, `AddLayout` / `RemoveLayout` / `SetLayout`; viewports may carry a `ModelView`, layouts a `TitleBlock`), and the spreadsheet (`sheet`, `SetCell`).
 - Format version 2 adds layers. Version 1 files load through serde defaults; there is no per-version code path.
 - Snapping is pure geometry in `cad-geometry::snap`: snap points per shape plus pairwise intersections of
   segment and arc primitives. Candidates are filtered by bounding box with a linear scan.

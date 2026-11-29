@@ -4,11 +4,11 @@ cd "$(dirname "$0")/.." || exit 1
 OUT=target/mcp_phase5f.out
 rm -f "$OUT" target/mcp_phase5f_*.png
 
-# Pixels in the 1280 x 800 window, found with probe runs (click in Select mode, read the status):
+# Pixels in the 1600 x 1000 window, found with probe runs (click in Select mode, read the status):
 # FX,FY: the front face (-Y) of the 40 x 20 x 10 box after the fit (status "Face: plane, area 400"), request 16.
 # TX,TY: the top face of the box component, 40 x 20 x 20 mm, after the fit (request 35).
-FX=450; FY=490
-TX=640; TY=495
+FX=672; FY=595
+TX=851; TY=600
 
 call() { printf '{"jsonrpc":"2.0","id":%s,"method":"tools/call","params":{"name":"%s","arguments":%s}}\n' "$1" "$2" "$3"; }
 # click the widget with this name; the optional third argument is its occurrence index (draw order)

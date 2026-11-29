@@ -120,6 +120,12 @@ pub fn tool_point(app: &mut CadApp, p: DVec2) {
         }
         return;
     }
+    if app.tool == Tool::Insert {
+        // One click per insert; the tool stays active.
+        app.points.clear();
+        app.insert_block(p);
+        return;
+    }
     if matches!(app.tool, Tool::Door | Tool::Window) {
         // One click per opening; the tool stays active.
         app.points.clear();
@@ -143,7 +149,7 @@ pub fn tool_point(app: &mut CadApp, p: DVec2) {
     let needed = match app.tool {
         Tool::Line | Tool::Circle | Tool::Rect | Tool::Polygon => 2,
         Tool::Arc | Tool::Dimension | Tool::Ellipse | Tool::RadiusDim | Tool::AngleDim => 3,
-        Tool::Text => 1,
+        Tool::Text | Tool::Point | Tool::Donut | Tool::Table => 1,
         _ => usize::MAX,
     };
     if app.points.len() < needed {
@@ -153,7 +159,15 @@ pub fn tool_point(app: &mut CadApp, p: DVec2) {
     let shape = match app.tool {
         Tool::Arc => Some(Shape::arc_through(pts[0], pts[1], pts[2])),
         Tool::Ellipse => Some(ellipse(pts[0], pts[1], pts[2])),
-        Tool::Text => Some(Shape::Text { pos: pts[0], height: app.text_height, angle: 0.0, text: app.text_input.clone() }),
+        // Multi-line text (CADCraft MTEXT): the Enter that ends the field must not leave an empty last line.
+        Tool::Text => Some(Shape::Text { pos: pts[0], height: app.text_height, angle: 0.0, text: app.text_input.trim_end().to_string() }),
+        Tool::Point => Some(Shape::Point { pos: pts[0] }),
+        Tool::Donut => Some(Shape::Donut { center: pts[0], inner: app.donut.0 / 2.0, outer: app.donut.1 / 2.0 }),
+        Tool::Table => {
+            let (rows, cols, col_width, row_height) = app.table;
+            let cells = vec![String::new(); (rows * cols) as usize];
+            Some(Shape::Table { pos: pts[0], rows, cols, row_height, col_width, text_height: 0.4 * row_height, cells })
+        }
         Tool::Dimension | Tool::RadiusDim | Tool::AngleDim => build_shape(app, &pts[..2], pts[2]),
         _ => build_shape(app, &pts[..1], pts[1]),
     };

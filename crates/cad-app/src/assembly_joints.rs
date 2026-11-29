@@ -14,7 +14,9 @@ pub(crate) fn name(app: &CadApp, id: ComponentId) -> String {
 
 pub fn joints(app: &mut CadApp, ui: &mut egui::Ui) {
     ui.separator();
-    ui.heading(crate::i18n::tr("Joints"));
+    if !w::section(ui, "Joints") {
+        return;
+    }
     add_controls(app, ui);
     list(app, ui);
     editor(app, ui);
@@ -290,7 +292,9 @@ fn frame_from_face(app: &CadApp, joint: JointId, parent: bool) -> Result<Frame, 
 /// Toggle, slider and factor of the exploded view, trail lines, and the steps (each moves one component).
 pub fn explode(app: &mut CadApp, ui: &mut egui::Ui) {
     ui.separator();
-    ui.heading(crate::i18n::tr("Explode steps"));
+    if !w::section(ui, "Explode steps") {
+        return;
+    }
     let mut changed = false;
     ui.horizontal_wrapped(|ui| {
         changed |= w::checkbox(ui, &mut app.explode_on, "Exploded view").changed();

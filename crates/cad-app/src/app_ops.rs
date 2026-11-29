@@ -94,7 +94,7 @@ impl CadApp {
 
     pub fn new_entity(&mut self, shape: Shape, layer: LayerId) -> Entity {
         let id = self.doc.alloc_id();
-        Entity { id, name: format!("{} {}", shape.kind(), id), shape, layer, sketch: self.sketch, construction: false, group: None, meta: Default::default() }
+        Entity { id, name: format!("{} {}", shape.kind(), id), shape, layer, sketch: self.sketch, construction: false, group: None, meta: Default::default(), order: 0, width: 0.0 }
     }
 
     pub fn visible(&self, e: &Entity) -> bool {
@@ -301,7 +301,7 @@ impl CadApp {
             }
             let id = new_ids[old];
             let name = format!("{} {}", shape.kind(), id);
-            cmds.push(Command::Add(Entity { id, name, shape, layer: *layer, sketch: self.sketch, construction: false, group: None, meta: Default::default() }));
+            cmds.push(Command::Add(Entity { id, name, shape, layer: *layer, sketch: self.sketch, construction: false, group: None, meta: Default::default(), order: 0, width: 0.0 }));
         }
         Ok(cmds)
     }

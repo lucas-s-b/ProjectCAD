@@ -104,6 +104,29 @@ fn degrees(a: f64) -> f64 {
     if d >= 360.0 { 0.0 } else { d }
 }
 
+/// A line, polyline or rectangle with a model-space width as a POLYLINE with that constant width; false for any
+/// other entity (it is written without its width).
+fn wide(w: &mut W, e: &cad_document::Entity, layer: &str) -> bool {
+    let (pts, closed) = match &e.shape {
+        _ if e.width <= 0.0 => return false,
+        Shape::Line { a, b } => (vec![*a, *b], false),
+        Shape::Polyline { points, closed } => (points.clone(), *closed),
+        Shape::Rect { min, max } => (vec![*min, DVec2::new(max.x, min.y), *max, DVec2::new(min.x, max.y)], true),
+        _ => return false,
+    };
+    w.ent("POLYLINE", layer);
+    w.g(66, 1);
+    w.g(70, u8::from(closed));
+    w.n(40, e.width);
+    w.n(41, e.width);
+    for p in pts {
+        w.ent("VERTEX", layer);
+        w.pt(10, p);
+    }
+    w.ent("SEQEND", layer);
+    true
+}
+
 fn shape(w: &mut W, s: &Shape, layer: &str, doc: &Document) {
     match s {
         Shape::Line { a, b } => w.line(layer, *a, *b),
@@ -148,10 +171,58 @@ fn shape(w: &mut W, s: &Shape, layer: &str, doc: &Document) {
         | Shape::Hatch { .. }
         | Shape::Leader { .. }
         | Shape::RadialDim { .. }
-        | Shape::AngularDim { .. } => annotation(w, s, layer, doc),
+        | Shape::AngularDim { .. }
+        | Shape::Table { .. } => annotation(w, s, layer, doc),
         // Construction aids, not drawing content (the tools make them construction entities, which are not exported).
         Shape::XLine { .. } => {}
         Shape::Box { .. } | Shape::Cylinder { .. } | Shape::Sphere { .. } => {}
+        // An insert of a block: INSERT with its attributes as ATTRIB, referring to the BLOCKS section.
+        Shape::Insert { block, pos, scale, angle, attrs, .. } => {
+            let Some(def) = doc.block(*block) else { return };
+            let has_attrs = !def.attrs.is_empty();
+            w.ent("INSERT", layer);
+            if has_attrs {
+                w.g(66, 1);
+            }
+            w.g(2, block_name(def));
+            w.pt(10, *pos);
+            w.n(41, *scale);
+            w.n(42, *scale);
+            w.n(50, degrees(*angle));
+            if has_attrs {
+                let m = cad_geometry::DAffine2::from_scale_angle_translation(DVec2::splat(*scale), *angle, *pos);
+                for a in &def.attrs {
+                    let value = attrs.iter().find(|(t, _)| *t == a.tag).map_or(a.default.as_str(), |(_, v)| v.as_str());
+                    w.ent("ATTRIB", layer);
+                    w.pt(10, m.transform_point2(a.pos));
+                    w.n(40, a.height * scale);
+                    w.g(1, value.replace(['\r', '\n'], " "));
+                    w.g(2, &a.tag);
+                    w.g(70, 0);
+                    w.n(50, degrees(*angle));
+                }
+                w.ent("SEQEND", layer);
+            }
+        }
+        Shape::Point { pos } => {
+            w.ent("POINT", layer);
+            w.pt(10, *pos);
+        }
+        // As AutoCAD writes a donut: a closed two-vertex polyline of half circles (bulge 1) with a constant width.
+        Shape::Donut { center, inner, outer } => {
+            let (mid, width) = ((inner + outer) / 2.0, outer - inner);
+            w.ent("POLYLINE", layer);
+            w.g(66, 1);
+            w.g(70, 1);
+            w.n(40, width);
+            w.n(41, width);
+            for x in [-mid, mid] {
+                w.ent("VERTEX", layer);
+                w.pt(10, *center + DVec2::new(x, 0.0));
+                w.n(42, 1.0);
+            }
+            w.ent("SEQEND", layer);
+        }
     }
 }
 
@@ -181,6 +252,43 @@ fn annotation(w: &mut W, s: &Shape, layer: &str, doc: &Document) {
         // DXF TEXT is anchored at its baseline-left
         w.text(layer, label_origin(&l, &value), l.height, l.angle, &value);
     }
+}
+
+/// The DXF name of a block: its name in capitals, other characters as `_`, and its id so names stay unique.
+fn block_name(def: &cad_document::BlockDef) -> String {
+    let name: String = def.name.to_uppercase().chars().map(|c| if c.is_ascii_alphanumeric() || matches!(c, '_' | '-') { c } else { '_' }).collect();
+    format!("{name}_{}", def.id)
+}
+
+/// The BLOCKS section: each definition with its shapes on layer 0 (they take the insert's layer) and its ATTDEFs.
+fn blocks(w: &mut W, doc: &Document) {
+    if doc.blocks().next().is_none() {
+        return;
+    }
+    w.g(0, "SECTION");
+    w.g(2, "BLOCKS");
+    for def in doc.blocks() {
+        let name = block_name(def);
+        w.ent("BLOCK", "0");
+        w.g(2, &name);
+        w.g(70, if def.attrs.is_empty() { 0 } else { 2 });
+        w.pt(10, DVec2::ZERO);
+        w.g(3, &name);
+        for s in &def.shapes {
+            shape(w, s, "0", doc);
+        }
+        for a in &def.attrs {
+            w.ent("ATTDEF", "0");
+            w.pt(10, a.pos);
+            w.n(40, a.height);
+            w.g(1, &a.default);
+            w.g(3, &a.tag);
+            w.g(2, &a.tag);
+            w.g(70, 0);
+        }
+        w.ent("ENDBLK", "0");
+    }
+    w.g(0, "ENDSEC");
 }
 
 pub fn to_dxf(doc: &Document, sketch: SketchId) -> String {
@@ -221,12 +329,15 @@ pub fn to_dxf(doc: &Document, sketch: SketchId) -> String {
     }
     w.g(0, "ENDTAB");
     w.g(0, "ENDSEC");
+    blocks(&mut w, doc);
     w.g(0, "SECTION");
     w.g(2, "ENTITIES");
     for (layer, entities) in exported(doc, sketch) {
         let name = name_of(layer.id);
         for e in entities {
-            shape(&mut w, &e.shape, &name, doc);
+            if !wide(&mut w, e, &name) {
+                shape(&mut w, &e.shape, &name, doc);
+            }
         }
     }
     w.g(0, "ENDSEC");

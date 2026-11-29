@@ -18,7 +18,9 @@ pub fn show(app: &mut CadApp, ui: &mut egui::Ui) {
         return;
     }
     ui.separator();
-    ui.heading(crate::i18n::tr("Analysis mesh"));
+    if !w::section(ui, "Analysis mesh") {
+        return;
+    }
     if !labels.iter().any(|(id, _)| *id == app.mesh_body) {
         app.mesh_body = app.face_sel.map(|(b, _)| b).filter(|b| labels.iter().any(|(id, _)| id == b)).unwrap_or(labels[labels.len() - 1].0);
     }

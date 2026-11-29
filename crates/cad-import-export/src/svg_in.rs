@@ -47,7 +47,7 @@ impl Builder {
         let id = self.doc.alloc_id();
         let ok = shape.is_some_and(|shape| {
             let name = format!("{} {id}", shape.kind());
-            self.doc.apply(Command::Add(Entity { id, name, shape, layer, sketch: 0, construction: false, group: None, meta: Default::default() })).is_ok()
+            self.doc.apply(Command::Add(Entity { id, name, shape, layer, sketch: 0, construction: false, group: None, meta: Default::default(), order: 0, width: 0.0 })).is_ok()
         });
         if ok {
             self.report.imported += 1;

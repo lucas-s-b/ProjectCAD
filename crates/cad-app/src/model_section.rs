@@ -4,7 +4,9 @@ use crate::widgets as w;
 use eframe::egui::{self, TextEdit};
 
 pub fn controls(app: &mut CadApp, ui: &mut egui::Ui) {
-    ui.heading(crate::i18n::tr("Section"));
+    if !w::section(ui, "Section") {
+        return;
+    }
     w::checkbox(ui, &mut app.section.on, "Section view");
     ui.horizontal(|ui| {
         let axis = egui::ComboBox::from_id_salt("Section axis").selected_text(["X", "Y", "Z"][app.section.axis]).width(50.0);

@@ -51,8 +51,10 @@ fn axis_combo(ui: &mut egui::Ui, id: &str, axis: &mut RevolveAxis) -> bool {
 
 pub fn show(app: &mut CadApp, ui: &mut egui::Ui) {
     new_controls(app, ui);
-    list(app, ui);
-    editor(app, ui);
+    if w::group(ui, "Feature list") {
+        list(app, ui);
+        editor(app, ui);
+    }
 }
 
 pub fn add_feature(app: &mut CadApp, label: &str, kind: FeatureKind) -> u64 {
@@ -66,46 +68,59 @@ pub fn add_feature(app: &mut CadApp, label: &str, kind: FeatureKind) -> u64 {
 fn new_controls(app: &mut CadApp, ui: &mut egui::Ui) {
     let profile: Vec<_> = app.selection.iter().copied().collect();
     let bodies = app.body_ids();
-    ui.add_enabled_ui(!profile.is_empty(), |ui| {
-        ui.horizontal(|ui| {
-            ui.label(crate::i18n::tr("Distance"));
-            w::add(ui, "Distance", TextEdit::singleline(&mut app.feat_distance).desired_width(80.0));
+    if w::group(ui, "Extrude and revolve") {
+        ui.add_enabled_ui(!profile.is_empty(), |ui| {
+            ui.horizontal(|ui| {
+                ui.label(crate::i18n::tr("Distance"));
+                w::add(ui, "Distance", TextEdit::singleline(&mut app.feat_distance).desired_width(80.0));
+            });
+            ui.horizontal(|ui| {
+                ui.label(crate::i18n::tr("Taper"));
+                w::add(ui, "Taper", TextEdit::singleline(&mut app.feat_taper).desired_width(80.0));
+            });
+            ui.horizontal(|ui| {
+                ui.label(crate::i18n::tr("Operation"));
+                op_combo(ui, "feat_op", &mut app.feat_op);
+            });
+            if w::button(ui, "Extrude").clicked() {
+                let (distance, taper, op, flip, target) = (app.feat_distance.clone(), app.feat_taper.clone(), app.feat_op, app.feat_flip, app.feat_target);
+                add_feature(app, "Extrude", FeatureKind::Extrude { profile: profile.clone(), distance, offset: "0".into(), taper, op, flip, target });
+            }
+            ui.horizontal(|ui| {
+                ui.label(crate::i18n::tr("Angle"));
+                w::add(ui, "Angle", TextEdit::singleline(&mut app.feat_angle).desired_width(80.0));
+            });
+            ui.horizontal(|ui| {
+                ui.label(crate::i18n::tr("Axis"));
+                axis_combo(ui, "feat_axis", &mut app.feat_axis);
+            });
+            if w::button(ui, "Revolve").clicked() {
+                let (angle, axis, op, target) = (app.feat_angle.clone(), app.feat_axis, app.feat_op, app.feat_target);
+                add_feature(app, "Revolve", FeatureKind::Revolve { profile, axis, angle, op, target });
+            }
+            w::checkbox(ui, &mut app.feat_flip, "Flip");
+            ui.horizontal(|ui| {
+                ui.label(crate::i18n::tr("Target"));
+                target_combo(ui, "feat_target", &mut app.feat_target, &bodies);
+            });
         });
-        ui.horizontal(|ui| {
-            ui.label(crate::i18n::tr("Taper"));
-            w::add(ui, "Taper", TextEdit::singleline(&mut app.feat_taper).desired_width(80.0));
-        });
-        ui.horizontal(|ui| {
-            ui.label(crate::i18n::tr("Operation"));
-            op_combo(ui, "feat_op", &mut app.feat_op);
-        });
-        if w::button(ui, "Extrude").clicked() {
-            let (distance, taper, op, flip, target) = (app.feat_distance.clone(), app.feat_taper.clone(), app.feat_op, app.feat_flip, app.feat_target);
-            add_feature(app, "Extrude", FeatureKind::Extrude { profile: profile.clone(), distance, offset: "0".into(), taper, op, flip, target });
-        }
-        ui.horizontal(|ui| {
-            ui.label(crate::i18n::tr("Angle"));
-            w::add(ui, "Angle", TextEdit::singleline(&mut app.feat_angle).desired_width(80.0));
-        });
-        ui.horizontal(|ui| {
-            ui.label(crate::i18n::tr("Axis"));
-            axis_combo(ui, "feat_axis", &mut app.feat_axis);
-        });
-        if w::button(ui, "Revolve").clicked() {
-            let (angle, axis, op, target) = (app.feat_angle.clone(), app.feat_axis, app.feat_op, app.feat_target);
-            add_feature(app, "Revolve", FeatureKind::Revolve { profile, axis, angle, op, target });
-        }
-        w::checkbox(ui, &mut app.feat_flip, "Flip");
-        ui.horizontal(|ui| {
-            ui.label(crate::i18n::tr("Target"));
-            target_combo(ui, "feat_target", &mut app.feat_target, &bodies);
-        });
-    });
-    blend_controls(app, ui, !bodies.is_empty());
-    crate::model_pattern::controls(app, ui, !bodies.is_empty());
-    crate::model_sweep::controls(app, ui);
-    crate::model_shell::controls(app, ui, !bodies.is_empty());
-    crate::model_parts::controls(app, ui);
+    }
+    let has_body = !bodies.is_empty();
+    if w::group(ui, "Fillet and chamfer") {
+        blend_controls(app, ui, has_body);
+    }
+    if w::group(ui, "Patterns and mirror") {
+        crate::model_pattern::controls(app, ui, has_body);
+    }
+    if w::group(ui, "Sweep and loft") {
+        crate::model_sweep::controls(app, ui);
+    }
+    if w::group(ui, "Shell and draft") {
+        crate::model_shell::controls(app, ui, has_body);
+    }
+    if w::group(ui, "Mechanical parts") {
+        crate::model_parts::controls(app, ui);
+    }
 }
 
 fn blend_controls(app: &mut CadApp, ui: &mut egui::Ui, has_body: bool) {

@@ -1,4 +1,5 @@
 //! Export of a document to SVG, DXF and PDF, and of solid bodies to STL, OBJ, STEP, glTF, 3MF and IFC4; import of DXF and SVG; import of STL and OBJ meshes. Model coordinates are millimetres.
+mod dwg;
 mod dxf;
 mod dxf_in;
 mod gltf_out;
@@ -15,15 +16,16 @@ mod svg_xform;
 mod threemf_out;
 mod zip_out;
 
+pub use dwg::{from_dwg, to_dwg};
 pub use dxf::to_dxf;
 pub use dxf_in::{ImportError, ImportReport, from_dxf};
 pub use gltf_out::{Scene, to_glb};
 pub use ifc_out::to_ifc;
 pub use mesh_in::{from_obj, from_stl};
 pub use mesh_out::{to_obj, to_stl};
-pub use pdf_out::to_pdf;
+pub use pdf_out::{layout_to_pdf, to_pdf};
 pub use step_out::to_step;
-pub use svg::to_svg;
+pub use svg::{layout_to_svg, to_svg};
 pub use svg_in::from_svg;
 pub use threemf_out::to_3mf;
 
@@ -66,7 +68,12 @@ pub(crate) fn flattened(shape: &cad_geometry::Shape, closed: bool) -> Vec<cad_ge
 pub(crate) fn exported(doc: &Document, sketch: SketchId) -> Vec<(&Layer, Vec<&Entity>)> {
     doc.layers()
         .filter(|l| l.visible)
-        .map(|l| (l, doc.entities().filter(|e| e.sketch == sketch && e.layer == l.id && !e.shape.is_solid() && !e.construction).collect::<Vec<_>>()))
+        .map(|l| {
+            let mut es: Vec<&Entity> = doc.entities().filter(|e| e.sketch == sketch && e.layer == l.id && !e.shape.is_solid() && !e.construction).collect();
+            // Draw order: later entries paint over earlier ones in SVG and PDF.
+            es.sort_by_key(|e| (e.order, e.id));
+            (l, es)
+        })
         .filter(|(_, es)| !es.is_empty())
         .collect()
 }
@@ -85,14 +92,14 @@ pub(crate) mod sample {
     pub fn annot_doc() -> Document {
         let mut d = Document::new("annot");
         let shapes = [
-            Shape::Hatch { boundary: vec![v2(0.0, 0.0), v2(10.0, 0.0), v2(10.0, 10.0), v2(0.0, 10.0)], angle: 0.0, spacing: 2.0, pattern: cad_geometry::HatchPattern::Lines },
+            Shape::Hatch { boundary: vec![v2(0.0, 0.0), v2(10.0, 0.0), v2(10.0, 10.0), v2(0.0, 10.0)], angle: 0.0, spacing: 2.0, pattern: cad_geometry::HatchPattern::Lines, holes: Vec::new() },
             Shape::Leader { points: vec![v2(20.0, 0.0), v2(30.0, 10.0), v2(50.0, 10.0)], text: "Note".into(), text_height: 2.0 },
             Shape::RadialDim { center: v2(0.0, 30.0), radius: 20.0, angle: 0.5, text_height: 2.0, diameter: false },
             Shape::AngularDim { center: v2(60.0, 0.0), start: 0.0, sweep: FRAC_PI_2, radius: 15.0, text_height: 2.0 },
         ];
         for shape in shapes {
             let id = d.alloc_id();
-            d.apply(Command::Add(Entity { id, name: format!("e{id}"), shape, layer: 0, sketch: 0, construction: false, group: None, meta: Default::default() })).unwrap();
+            d.apply(Command::Add(Entity { id, name: format!("e{id}"), shape, layer: 0, sketch: 0, construction: false, group: None, meta: Default::default(), order: 0, width: 0.0 })).unwrap();
         }
         d
     }
@@ -120,7 +127,7 @@ pub(crate) mod sample {
         ];
         for (layer, shape) in shapes {
             let id = d.alloc_id();
-            d.apply(Command::Add(Entity { id, name: format!("e{id}"), shape, layer, sketch: 0, construction: false, group: None, meta: Default::default() })).unwrap();
+            d.apply(Command::Add(Entity { id, name: format!("e{id}"), shape, layer, sketch: 0, construction: false, group: None, meta: Default::default(), order: 0, width: 0.0 })).unwrap();
         }
         d
     }
@@ -145,7 +152,7 @@ mod tests {
         let before = (exported(&d, 0).iter().map(|(_, es)| es.len()).sum::<usize>(), to_svg(&d, 0), to_dxf(&d, 0));
         let id = d.alloc_id();
         let line = cad_geometry::Shape::Line { a: sample::v2(0.0, 0.0), b: sample::v2(777.0, 888.0) };
-        d.apply(cad_document::Command::Add(Entity { id, name: "c".into(), shape: line, layer: 0, sketch: 0, construction: true, group: None, meta: Default::default() })).unwrap();
+        d.apply(cad_document::Command::Add(Entity { id, name: "c".into(), shape: line, layer: 0, sketch: 0, construction: true, group: None, meta: Default::default(), order: 0, width: 0.0 })).unwrap();
         assert_eq!((exported(&d, 0).iter().map(|(_, es)| es.len()).sum::<usize>(), to_svg(&d, 0), to_dxf(&d, 0)), before);
     }
 

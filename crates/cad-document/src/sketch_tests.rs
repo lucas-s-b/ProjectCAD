@@ -11,7 +11,7 @@ fn principal(base: BasePlane, offset: &str) -> PlaneDef {
 }
 
 fn line_in(id: EntityId, sketch: SketchId) -> Entity {
-    Entity { id, name: format!("l{id}"), shape: Shape::Line { a: DVec2::ZERO, b: DVec2::new(10.0, 0.0) }, layer: 0, sketch, construction: false, group: None, meta: Default::default() }
+    Entity { id, name: format!("l{id}"), shape: Shape::Line { a: DVec2::ZERO, b: DVec2::new(10.0, 0.0) }, layer: 0, sketch, construction: false, group: None, meta: Default::default(), order: 0, width: 0.0 }
 }
 
 fn doc_with_sketch_1() -> Document {
@@ -107,6 +107,8 @@ fn solids_only_in_sketch_0() {
         construction: false,
         group: None,
         meta: Default::default(),
+        order: 0,
+        width: 0.0,
     };
     assert!(matches!(d.apply(Command::Add(solid(1))), Err(DocError::SolidOutsideBaseSketch)));
     assert!(d.is_empty());
@@ -230,7 +232,7 @@ fn face_plane_must_hold_its_point() {
 
 fn wall_in(id: EntityId, sketch: SketchId) -> Entity {
     let w = Wall { a: DVec2::ZERO, b: DVec2::new(4000.0, 0.0), thickness: 200.0, height: 2500.0, align: WallAlign::Center };
-    Entity { id, name: format!("w{id}"), shape: Shape::Wall(w), layer: 0, sketch, construction: false, group: None, meta: Default::default() }
+    Entity { id, name: format!("w{id}"), shape: Shape::Wall(w), layer: 0, sketch, construction: false, group: None, meta: Default::default(), order: 0, width: 0.0 }
 }
 
 fn level(id: SketchId, offset: &str) -> Sketch {
@@ -265,6 +267,8 @@ fn rooms_and_floors_only_on_levels() {
         construction: false,
         group: None,
         meta: Default::default(),
+        order: 0,
+        width: 0.0,
     };
     let slab_in = |sketch| Entity {
         id: 2,
@@ -275,6 +279,8 @@ fn rooms_and_floors_only_on_levels() {
         construction: false,
         group: None,
         meta: Default::default(),
+        order: 0,
+        width: 0.0,
     };
     let mut d = doc_with_sketch_1();
     assert!(matches!(d.apply(Command::Add(room_in(1))), Err(DocError::NotALevel(1))));
@@ -326,7 +332,7 @@ fn openings_roundtrip() {
     d.apply(Command::Add(wall_in(1, 1))).unwrap();
     let Shape::Wall(wall) = d.get(1).unwrap().shape.clone() else { panic!("not a wall") };
     let o = Opening { host: 1, wall, at: 1000.0, width: 1200.0, height: 1200.0, sill: 900.0, kind: OpeningKind::Window, hinge_b: false, swing_left: true };
-    let e = Entity { id: 2, name: "win".into(), shape: Shape::Opening(o), layer: 0, sketch: 1, construction: false, group: None, meta: Default::default() };
+    let e = Entity { id: 2, name: "win".into(), shape: Shape::Opening(o), layer: 0, sketch: 1, construction: false, group: None, meta: Default::default(), order: 0, width: 0.0 };
     d.apply(Command::Add(e)).unwrap();
     let p = temp("openings");
     d.save(&p).unwrap();

@@ -71,7 +71,19 @@ pub fn snap_points(shape: &Shape) -> Vec<Snap> {
             }
         }
         Shape::Spline { points, .. } => out.extend(points.iter().map(|p| s(*p, SnapKind::Endpoint))),
-        Shape::Text { pos, .. } | Shape::XLine { point: pos, .. } => out.push(s(*pos, SnapKind::Endpoint)),
+        Shape::Text { pos, .. } | Shape::XLine { point: pos, .. } | Shape::Point { pos } => out.push(s(*pos, SnapKind::Endpoint)),
+        Shape::Insert { pos, shapes, .. } => {
+            out.push(s(*pos, SnapKind::Endpoint));
+            out.extend(shapes.iter().flat_map(snap_points));
+        }
+        Shape::Table { .. } => {
+            let (lo, hi) = shape.bbox();
+            out.extend([(lo.x, lo.y), (hi.x, lo.y), (hi.x, hi.y), (lo.x, hi.y)].map(|(x, y)| s(DVec2::new(x, y), SnapKind::Endpoint)));
+        }
+        Shape::Donut { center, outer, .. } => {
+            out.push(s(*center, SnapKind::Center));
+            out.extend((0..4).map(|k| s(*center + DVec2::from_angle(FRAC_PI_2 * k as f64) * *outer, SnapKind::Endpoint)));
+        }
         Shape::Dimension { .. } | Shape::Opening(_) | Shape::Room(_) => {}
         Shape::Hatch { boundary: points, .. }
         | Shape::Leader { points, .. }
@@ -111,6 +123,11 @@ fn prims(shape: &Shape) -> Vec<Prim> {
             (0..segs).map(|i| Prim::Seg(points[i], points[(i + 1) % n])).collect()
         }
         Shape::Circle { center, radius } => vec![Prim::Arc { c: *center, r: *radius, start: 0.0, sweep: TAU }],
+        Shape::Donut { center, inner, outer } => [*inner, *outer]
+            .into_iter()
+            .filter(|r| *r > 0.0)
+            .map(|r| Prim::Arc { c: *center, r, start: 0.0, sweep: TAU })
+            .collect(),
         Shape::Arc { center, radius, start, sweep } => {
             vec![Prim::Arc { c: *center, r: *radius, start: *start, sweep: *sweep }]
         }
@@ -131,7 +148,10 @@ fn prims(shape: &Shape) -> Vec<Prim> {
         | Shape::Room(_)
         | Shape::Slab(_)
         | Shape::Roof(_)
-        | Shape::Stair(_) => Vec::new(),
+        | Shape::Stair(_)
+        | Shape::Point { .. }
+        | Shape::Table { .. } => Vec::new(),
+        Shape::Insert { shapes, .. } => shapes.iter().flat_map(prims).collect(),
     }
 }
 

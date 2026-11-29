@@ -77,11 +77,12 @@ impl Shape {
             Shape::Spline { points, closed } => {
                 Shape::Spline { points: points.iter().map(|p| m.transform_point2(*p)).collect(), closed: *closed }
             }
-            Shape::Hatch { boundary, angle, spacing, pattern } => Shape::Hatch {
+            Shape::Hatch { boundary, angle, spacing, pattern, holes } => Shape::Hatch {
                 boundary: boundary.iter().map(|p| m.transform_point2(*p)).collect(),
                 angle: m.transform_vector2(DVec2::from_angle(*angle)).to_angle(),
                 spacing: spacing * s,
                 pattern: *pattern,
+                holes: holes.iter().map(|h| h.iter().map(|p| m.transform_point2(*p)).collect()).collect(),
             },
             Shape::Leader { points, text, text_height } => Shape::Leader {
                 points: points.iter().map(|p| m.transform_point2(*p)).collect(),
@@ -121,6 +122,37 @@ impl Shape {
             Shape::Roof(r) => Shape::Roof(Roof { outline: r.outline.iter().map(|p| m.transform_point2(*p)).collect(), ..r.clone() }),
             // Width is kept under scaling, like wall thickness; the run scales, so the tread does.
             Shape::Stair(s) => Shape::Stair(Stair { a: m.transform_point2(s.a), b: m.transform_point2(s.b), ..*s }),
+            Shape::Point { pos } => Shape::Point { pos: m.transform_point2(*pos) },
+            // shortcut: tables stay axis-aligned and unmirrored; add an angle field when rotated tables are needed
+            Shape::Insert { block, pos, scale, angle, attrs, shapes } => {
+                if mirrored {
+                    return Err(GeomError::Unsupported("explode a block reference to mirror it"));
+                }
+                let turn = m.transform_vector2(DVec2::X).to_angle();
+                Shape::Insert {
+                    block: *block,
+                    pos: m.transform_point2(*pos),
+                    scale: scale * s,
+                    angle: crate::shape::norm_angle(angle + turn),
+                    attrs: attrs.clone(),
+                    shapes: shapes.iter().map(|c| c.transformed(m)).collect::<Result<_, _>>()?,
+                }
+            }
+            Shape::Table { pos, rows, cols, row_height, col_width, text_height, cells } => {
+                if mirrored || x.y.abs() > 1e-9 * s {
+                    return Err(GeomError::Unsupported("tables can only be moved and scaled"));
+                }
+                Shape::Table {
+                    pos: m.transform_point2(*pos),
+                    rows: *rows,
+                    cols: *cols,
+                    row_height: row_height * s,
+                    col_width: col_width * s,
+                    text_height: text_height * s,
+                    cells: cells.clone(),
+                }
+            }
+            Shape::Donut { center, inner, outer } => Shape::Donut { center: m.transform_point2(*center), inner: inner * s, outer: outer * s },
             Shape::XLine { point, dir, ray } => Shape::XLine { point: m.transform_point2(*point), dir: m.transform_vector2(*dir).normalize(), ray: *ray },
             Shape::Box { .. } | Shape::Cylinder { .. } | Shape::Sphere { .. } => {
                 return Err(GeomError::Unsupported("2D transform of a solid"));

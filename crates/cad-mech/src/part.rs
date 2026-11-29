@@ -1,5 +1,5 @@
 //! Every generated part behind one type, for the document's part features.
-use crate::{Bearing, Bolt, Gear, Nut, Shaft, Spring};
+use crate::{Bearing, Bolt, Cone, Gear, Hole, Nut, Prism, Shaft, Spring, Torus, Wedge};
 use cad_modeler::{Body, ModelError, Plane3};
 
 /// A generated part with its parameters evaluated.
@@ -11,6 +11,11 @@ pub enum Part {
     Bolt(Bolt),
     Nut(Nut),
     Bearing(Bearing),
+    Cone(Cone),
+    Torus(Torus),
+    Wedge(Wedge),
+    Prism(Prism),
+    Hole(Hole),
 }
 
 impl Part {
@@ -24,6 +29,11 @@ impl Part {
             Part::Bolt(b) => b.body(plane, tol),
             Part::Nut(n) => n.body(plane, tol),
             Part::Bearing(b) => b.body(plane, tol),
+            Part::Cone(c) => c.body(plane, tol),
+            Part::Torus(t) => t.body(plane, tol),
+            Part::Wedge(w) => w.body(plane, tol),
+            Part::Prism(p) => p.body(plane, tol),
+            Part::Hole(h) => h.body(plane, tol),
         }
     }
 
@@ -36,6 +46,11 @@ impl Part {
             Part::Bolt(b) => b.designation(),
             Part::Nut(n) => n.designation(),
             Part::Bearing(b) => b.designation(),
+            Part::Cone(c) => c.designation(),
+            Part::Torus(t) => t.designation(),
+            Part::Wedge(w) => w.designation(),
+            Part::Prism(p) => p.designation(),
+            Part::Hole(h) => h.designation(),
         }
     }
 

@@ -234,6 +234,9 @@ pub fn menu_bar(app: &mut CadApp, ui: &mut egui::Ui) {
                 if menu_item(ui, true, "Import DXF...", "") {
                     app.request(&ctx, Pending::Import);
                 }
+                if menu_item(ui, true, "Import DWG...", "") {
+                    app.request(&ctx, Pending::Import);
+                }
                 if menu_item(ui, true, "Import STL/OBJ mesh...", "") {
                     app.import_mesh_dialog();
                 }
@@ -244,6 +247,9 @@ pub fn menu_bar(app: &mut CadApp, ui: &mut egui::Ui) {
                 }
                 if menu_item(ui, true, "Export DXF...", "") {
                     app.export_dialog("dxf");
+                }
+                if menu_item(ui, true, "Export DWG...", "") {
+                    app.export_dialog("dwg");
                 }
                 if menu_item(ui, true, "Export PDF...", "") {
                     app.export_dialog("pdf");
@@ -342,6 +348,11 @@ pub fn menu_bar(app: &mut CadApp, ui: &mut egui::Ui) {
                         }
                     });
                 }
+                for (on, name) in [(&mut app.settings.layout.explorer, "Explorer"), (&mut app.settings.layout.output, "Output")] {
+                    if w::checkbox(ui, on, name).clicked() {
+                        ui.close();
+                    }
+                }
                 for slot in [Dock::Left, Dock::Right, Dock::Bottom] {
                     if w::checkbox(ui, &mut app.settings.layout.shown[slot.index()], &format!("{} panel", slot.name())).clicked() {
                         ui.close();
@@ -390,13 +401,6 @@ pub fn menu_bar(app: &mut CadApp, ui: &mut egui::Ui) {
                 if w::add(ui, "Open settings", Button::selectable(app.settings_open, tr("Settings"))).clicked() {
                     app.settings_open = !app.settings_open;
                 }
-                ui.separator();
-                // Picking a panel shows its slot if it was hidden.
-                for tab in [SideTab::Assembly, SideTab::Model, SideTab::Sketch] {
-                    if w::selectable_value(ui, &mut app.side_tab, tab, tab.name()).clicked() {
-                        app.settings.layout.shown[app.settings.layout.docks[tab.index()].index()] = true;
-                    }
-                }
             });
         });
     });
@@ -420,6 +424,10 @@ pub fn side_panels(app: &mut CadApp, ui: &mut egui::Ui, slots: &[Dock]) {
             Dock::Bottom => (egui::Panel::bottom(id), 120.0..=500.0),
         };
         let resp = panel.resizable(true).default_size(size).size_range(range).show(ui, |ui| {
+            // A title bar, as each panel of a game-engine editor has.
+            let title = if tab == SideTab::Sketch { "Properties" } else { tab.name() };
+            ui.vertical_centered(|ui| ui.label(egui::RichText::new(tr(title)).strong()));
+            ui.separator();
             if tab == app.side_tab {
                 units_row(app, ui);
                 ui.separator();
@@ -442,24 +450,12 @@ fn tab_contents(app: &mut CadApp, ui: &mut egui::Ui, tab: SideTab, ctx: &egui::C
         egui::ScrollArea::vertical().id_salt("assembly_side").show(ui, |ui| crate::assembly_panel::show(app, ui));
         return;
     }
-    ui.heading(tr("Objects"));
-    let items: Vec<(EntityId, String, bool)> =
-        app.doc.entities_in(app.sketch).map(|e| (e.id, e.name.clone(), app.pickable(e))).collect();
-    egui::ScrollArea::vertical().id_salt("objects").max_height(ui.available_height() / 2.0).show(ui, |ui| {
-        for (id, name, pickable) in items {
-            let selected = app.selection.contains(&id);
-            if w::selectable(ui, selected, &name).clicked() && pickable {
-                let shift = ui.input(|i| i.modifiers.shift);
-                app.click_select(Some(id), shift);
-            }
-        }
-    });
-    ui.separator();
     egui::ScrollArea::vertical().id_salt("side_rest").show(ui, |ui| {
         layers_panel::layers_section(app, ui);
         ui.separator();
-        ui.heading(tr("Properties"));
-        properties_panel::properties(app, ui, ctx);
+        if w::section(ui, "Properties") {
+            properties_panel::properties(app, ui, ctx);
+        }
         ui.separator();
         constraints_panel::show(app, ui);
     });

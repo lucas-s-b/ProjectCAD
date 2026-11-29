@@ -67,3 +67,36 @@ fn errors() {
     let t = Shape::Text { pos: DVec2::ZERO, height: 1.0, angle: 0.0, text: "a".into() };
     assert!(matches!(split(&t, DVec2::ZERO), Err(GeomError::Unsupported(_))));
 }
+
+#[test]
+fn break_a_line_keeps_both_ends() {
+    let l = Shape::Line { a: v2(0.0, 0.0), b: v2(40.0, 0.0) };
+    let r = break_between(&l, v2(30.0, 1.0), v2(10.0, -1.0)).unwrap();
+    assert_eq!(r, [Shape::Line { a: v2(0.0, 0.0), b: v2(10.0, 0.0) }, Shape::Line { a: v2(30.0, 0.0), b: v2(40.0, 0.0) }]);
+    // from an end: one piece left
+    let r = break_between(&l, v2(0.0, 0.0), v2(10.0, 0.0)).unwrap();
+    assert_eq!(r, [Shape::Line { a: v2(10.0, 0.0), b: v2(40.0, 0.0) }]);
+    assert!(break_between(&l, v2(0.0, 0.0), v2(40.0, 0.0)).is_err());
+    assert!(break_between(&l, v2(5.0, 0.0), v2(5.0, 0.0)).is_err());
+}
+
+#[test]
+fn break_a_circle_removes_the_counter_clockwise_piece() {
+    let c = Shape::Circle { center: v2(0.0, 0.0), radius: 2.0 };
+    // from 0 to 90 degrees removed: the arc from 90 degrees round to 360 stays
+    let r = break_between(&c, v2(2.0, 0.0), v2(0.0, 2.0)).unwrap();
+    let [Shape::Arc { start, sweep, .. }] = r[..] else { panic!("{r:?}") };
+    assert!((start - FRAC_PI_2).abs() < 1e-9 && (sweep - 3.0 * FRAC_PI_2).abs() < 1e-9, "{start} {sweep}");
+    let r = break_between(&c, v2(0.0, 2.0), v2(2.0, 0.0)).unwrap();
+    let [Shape::Arc { sweep, .. }] = r[..] else { panic!("{r:?}") };
+    assert!((sweep - FRAC_PI_2).abs() < 1e-9);
+    let _ = (PI, TAU);
+}
+
+#[test]
+fn break_a_polyline() {
+    let p = Shape::Polyline { points: vec![v2(0.0, 0.0), v2(10.0, 0.0), v2(10.0, 10.0)], closed: false };
+    let r = break_between(&p, v2(5.0, 0.0), v2(10.0, 5.0)).unwrap();
+    assert_eq!(r.len(), 2);
+    assert!(near(pts(&r[0])[1], v2(5.0, 0.0)) && near(pts(&r[1])[0], v2(10.0, 5.0)));
+}
